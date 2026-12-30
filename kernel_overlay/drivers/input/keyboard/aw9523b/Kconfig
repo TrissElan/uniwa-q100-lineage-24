@@ -1,0 +1,6 @@
+config KEYBOARD_AW9523B
+	tristate "Awinic AW9523B I2C Matrix Keyboard Driver"
+	depends on I2C
+	help
+	  Say Y or M here to enable support for the Awinic AW9523B I2C
+	  matrix keyboard controller used on UNIWA Q100.

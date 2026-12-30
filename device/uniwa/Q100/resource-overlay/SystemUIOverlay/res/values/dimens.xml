@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     UNIWA Q100 (720x672): Keyguard security margins (aligned with 720x720 Q25)
+     plus compact QS/shade vertical padding to compensate for 48px shorter height.
+-->
+<resources>
+    <!-- Lockscreen / Keyguard compact margins -->
+    <dimen name="lock_icon_padding">18px</dimen>
+    <dimen name="keyguard_security_container_padding_top">0dp</dimen>
+    <dimen name="keyguard_security_view_top_margin">0dp</dimen>
+    <dimen name="keyguard_security_view_bottom_margin">16dp</dimen>
+
+    <!-- Compact QS & notification shade vertical spacing for 672px height -->
+    <dimen name="qs_tile_margin_vertical">4dp</dimen>
+    <dimen name="qs_header_row_min_height">36dp</dimen>
+    <dimen name="qs_quick_header_panel_height">112dp</dimen>
+    <dimen name="qs_brightness_margin_top">2dp</dimen>
+    <dimen name="qs_brightness_margin_bottom">4dp</dimen>
+    <dimen name="qs_footer_height">40dp</dimen>
+    <dimen name="notification_section_divider_height">4dp</dimen>
+</resources>

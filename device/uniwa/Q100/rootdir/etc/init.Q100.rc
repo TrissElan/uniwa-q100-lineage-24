@@ -1,0 +1,18 @@
+# UNIWA Q100 hardware init overrides
+
+on fs
+    # Legacy TrustKernel client device node permissions (needed before teed & keymint start)
+    chown root system /dev/tkcoredrv
+    chmod 0666 /dev/tkcoredrv
+
+on post-fs
+    chown root system /dev/tkcoredrv
+    chmod 0666 /dev/tkcoredrv
+
+on boot
+    # Physical keypad backlight LED (gpio-leds GPIO89 -> button-backlight)
+    chown system system /sys/class/leds/button-backlight/brightness
+    chmod 0664 /sys/class/leds/button-backlight/brightness
+
+    # Ensure SmartPA ACF firmware readable
+    chmod 0644 /vendor/firmware/aw883xx_acf.bin

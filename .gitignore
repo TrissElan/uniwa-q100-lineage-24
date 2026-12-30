@@ -1,0 +1,38 @@
+# Build outputs and images
+/out/
+*.img
+*.zip
+*.tar
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.zst
+
+# Private signing keys and certificates
+.android-certs/
+signing_keys/
+*.pk8
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+*releasekey*
+*apex_payload*.pem
+*.x509.pem
+
+# Local caches, virtual environments, IDE, and OS temporary files
+.ccache/
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp
+*.bak
+*.log

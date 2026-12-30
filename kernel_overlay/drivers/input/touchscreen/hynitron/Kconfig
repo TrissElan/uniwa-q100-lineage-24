@@ -1,0 +1,6 @@
+config TOUCHSCREEN_HYNITRON_Q100
+	tristate "Hynitron CST66xx/CST76xx Touchscreen Driver for UNIWA Q100"
+	depends on I2C
+	help
+	  Say Y or M here to enable support for Hynitron CST3530 (hyn,66xx)
+	  and CST5336 (hyn,76xx) capacitive touch controllers on UNIWA Q100.

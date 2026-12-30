@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- Physical keyboard backlight timeout setting (LineageParts ButtonSettings) -->
+    <integer name="config_deviceSupportsButtonBrightnessControl">1</integer>
+
+    <!-- Hardware keys: Back(2) + Assistant(8) + AppSwitch(16) + Volume(64) = 90 -->
+    <integer name="config_deviceHardwareKeys">90</integer>
+
+    <!-- Hardware wake keys: Assistant(8) + Volume(64) = 72 -->
+    <integer name="config_deviceHardwareWakeKeys">72</integer>
+</resources>

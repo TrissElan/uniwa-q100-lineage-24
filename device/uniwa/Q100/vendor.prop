@@ -1,0 +1,15 @@
+# TEE (Q100 TrustKernel license identity; distinct names to avoid collision with mt6789-common ro.vendor.tk.mdl)
+ro.vendor.q1.brd=reeder
+ro.vendor.q1.mdl=S19 Max Pro S Zoom
+
+# Display & Density
+ro.sf.lcd_density=192
+debug.mediatek.appgamepq_compress=1
+debug.mediatek.disp_decompress=1
+
+# Dual-SIM (DSDS)
+persist.radio.multisim.config=dsds
+persist.vendor.radio.msimmode=dsds
+ro.telephony.sim.count=2
+ro.vendor.radio.max.multisim=dsds
+telephony.active_modems.max_count=2

@@ -1,0 +1,12 @@
+# Power Supply (Southchip SCV89602D on i2c5 @ 0x6b)
+genfscon sysfs /devices/platform/soc/11017000.i2c/i2c-5/5-006b/power_supply/scv89602d-charger        u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/soc/11017000.i2c/i2c-5/5-006b/power_supply/scv89602d-charger/wakeup u:object_r:sysfs_wakeup:s0
+
+# Hynitron touchscreens (i2c0 @ 0x15 main, i2c7 @ 0x2d keypad touchpad)
+genfscon sysfs /devices/platform/soc/11e00000.i2c/i2c-0/0-0015/wakeup                                u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/11f00000.i2c/i2c-7/7-002d/wakeup                                u:object_r:sysfs_wakeup:s0
+
+# Q100 wakeup sources (hall-key, custom-key, SC2150 TCPC on i2c5 @ 0x4e)
+genfscon sysfs /devices/platform/soc/soc:odm/soc:odm:hall-key/wakeup                                 u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/soc:odm/soc:odm:custom-key/wakeup                               u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/platform/soc/11017000.i2c/i2c-5/5-004e/wakeup                                u:object_r:sysfs_wakeup:s0

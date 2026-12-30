@@ -1,0 +1,113 @@
+diff --git a/sdk/src/java/lineageos/providers/LineageSettings.java b/sdk/src/java/lineageos/providers/LineageSettings.java
+index ca9b4e1..e55ba6a 100644
+--- a/sdk/src/java/lineageos/providers/LineageSettings.java
++++ b/sdk/src/java/lineageos/providers/LineageSettings.java
+@@ -374,7 +374,7 @@ public final class LineageSettings {
+             new InclusiveIntegerRangeValidator(0, 86400);
+ 
+     private static final Validator sHardwareKeyActionvalidator =
+-            new InclusiveIntegerRangeValidator(0, 14);
++            new InclusiveIntegerRangeValidator(0, 16);
+ 
+     private static final Validator sAlwaysTrueValidator = new Validator() {
+         @Override
+@@ -1092,6 +1092,12 @@ public final class LineageSettings {
+          * 12 - Take screenshot
+          * 13 - Take partial screenshot
+          * 14 - Cycle ringer mode
++         * 15 - Home screen
++         * 16 - Toggle flashlight
++         * 17 - Launch app (assist key only)
++         * 18 - Toggle ring / vibrate (assist key only)
++         * 19 - Cycle ring / vibrate / silent (assist key only)
++         * 20 - Toggle ring / silent (assist key only)
+          */
+         public static final String KEY_HOME_LONG_PRESS_ACTION = "key_home_long_press_action";
+ 
+@@ -1229,7 +1235,37 @@ public final class LineageSettings {
+ 
+         /** @hide */
+         public static final Validator KEY_ASSIST_ACTION_VALIDATOR =
+-                sHardwareKeyActionvalidator;
++                new InclusiveIntegerRangeValidator(0, 20);
++
++        /** @hide */
++        public static final String KEY_ASSIST_DOUBLE_TAP_ACTION = "key_assist_double_tap_action";
++
++        /** @hide */
++        public static final Validator KEY_ASSIST_DOUBLE_TAP_ACTION_VALIDATOR =
++                new InclusiveIntegerRangeValidator(0, 20);
++
++        /** @hide */
++        public static final String KEY_ASSIST_APP_PACKAGE = "key_assist_app_package";
++
++        /** @hide */
++        public static final Validator KEY_ASSIST_APP_PACKAGE_VALIDATOR =
++                sNonNullStringValidator;
++
++        /** @hide */
++        public static final String KEY_ASSIST_DOUBLE_TAP_APP_PACKAGE =
++                "key_assist_double_tap_app_package";
++
++        /** @hide */
++        public static final Validator KEY_ASSIST_DOUBLE_TAP_APP_PACKAGE_VALIDATOR =
++                sNonNullStringValidator;
++
++        /** @hide */
++        public static final String KEY_ASSIST_LONG_PRESS_APP_PACKAGE =
++                "key_assist_long_press_app_package";
++
++        /** @hide */
++        public static final Validator KEY_ASSIST_LONG_PRESS_APP_PACKAGE_VALIDATOR =
++                sNonNullStringValidator;
+ 
+         /**
+          * Action to perform when the assistant (search) key is long-pressed. (Default is 4)
+@@ -1240,7 +1276,7 @@ public final class LineageSettings {
+ 
+         /** @hide */
+         public static final Validator KEY_ASSIST_LONG_PRESS_ACTION_VALIDATOR =
+-                sHardwareKeyActionvalidator;
++                new InclusiveIntegerRangeValidator(0, 20);
+ 
+         /**
+          * Action to perform when the app switch key is pressed. (Default is 2)
+@@ -2182,8 +2218,15 @@ public final class LineageSettings {
+             VALIDATORS.put(KEY_MENU_ACTION, KEY_MENU_ACTION_VALIDATOR);
+             VALIDATORS.put(KEY_MENU_LONG_PRESS_ACTION, KEY_MENU_LONG_PRESS_ACTION_VALIDATOR);
+             VALIDATORS.put(KEY_ASSIST_ACTION, KEY_ASSIST_ACTION_VALIDATOR);
++            VALIDATORS.put(KEY_ASSIST_DOUBLE_TAP_ACTION,
++                    KEY_ASSIST_DOUBLE_TAP_ACTION_VALIDATOR);
+             VALIDATORS.put(KEY_ASSIST_LONG_PRESS_ACTION,
+                     KEY_ASSIST_LONG_PRESS_ACTION_VALIDATOR);
++            VALIDATORS.put(KEY_ASSIST_APP_PACKAGE, KEY_ASSIST_APP_PACKAGE_VALIDATOR);
++            VALIDATORS.put(KEY_ASSIST_DOUBLE_TAP_APP_PACKAGE,
++                    KEY_ASSIST_DOUBLE_TAP_APP_PACKAGE_VALIDATOR);
++            VALIDATORS.put(KEY_ASSIST_LONG_PRESS_APP_PACKAGE,
++                    KEY_ASSIST_LONG_PRESS_APP_PACKAGE_VALIDATOR);
+             VALIDATORS.put(KEY_APP_SWITCH_ACTION, KEY_APP_SWITCH_ACTION_VALIDATOR);
+             VALIDATORS.put(KEY_APP_SWITCH_LONG_PRESS_ACTION,
+                     KEY_APP_SWITCH_LONG_PRESS_ACTION_VALIDATOR);
+diff --git a/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java b/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
+index 6ccd834..365e8d8 100644
+--- a/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
++++ b/sdk/src/java/org/lineageos/internal/util/DeviceKeysConstants.java
+@@ -29,10 +29,16 @@ public class DeviceKeysConstants {
+         PLAY_PAUSE_MUSIC,
+         SCREENSHOT,
+         PARTIAL_SCREENSHOT,
+-        CYCLE_RINGER_MODE;
++        CYCLE_RINGER_MODE,
++        HOME,
++        TOGGLE_TORCH,
++        LAUNCH_APP,
++        RING_VIBRATE,
++        RING_VIBRATE_SILENT,
++        RING_SILENT;
+ 
+         public static Action fromIntSafe(int id) {
+-            if (id < NOTHING.ordinal() || id > Action.values().length) {
++            if (id < NOTHING.ordinal() || id >= Action.values().length) {
+                 return NOTHING;
+             }
+             return Action.values()[id];

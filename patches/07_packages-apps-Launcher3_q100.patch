@@ -1,0 +1,641 @@
+diff --git a/res/xml/backupscheme.xml b/res/xml/backupscheme.xml
+index a0fb511..b4f75d3 100644
+--- a/res/xml/backupscheme.xml
++++ b/res/xml/backupscheme.xml
+@@ -3,7 +3,12 @@
+ 
+     <include domain="database" path="launcher.db" />
+     <include domain="database" path="launcher_5_by_8.db" />
++    <include domain="database" path="launcher_6_by_6.db" />
+     <include domain="database" path="launcher_6_by_5.db" />
++    <include domain="database" path="launcher_6_by_4.db" />
++    <include domain="database" path="launcher_6_by_3.db" />
++    <include domain="database" path="launcher_5_by_4.db" />
++    <include domain="database" path="launcher_5_by_3.db" />
+     <include domain="database" path="launcher_5_by_6.db" />
+     <include domain="database" path="launcher_4_by_6.db" />
+     <include domain="database" path="launcher_4_by_5.db" />
+diff --git a/res/xml/default_workspace_5x4.xml b/res/xml/default_workspace_5x4.xml
+new file mode 100644
+index 0000000..d28e43f
+--- /dev/null
++++ b/res/xml/default_workspace_5x4.xml
+@@ -0,0 +1,77 @@
++<?xml version="1.0" encoding="utf-8"?>
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++
++    <!-- Hotseat (5 icons: Dialer, Messaging, Contacts, Browser, Camera) -->
++    <resolve
++        launcher:container="-101"
++        launcher:screen="0"
++        launcher:x="0"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.DIAL;end" />
++        <favorite launcher:uri="tel:123" />
++        <favorite launcher:uri="#Intent;action=android.intent.action.CALL_BUTTON;end" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="1"
++        launcher:x="1"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MESSAGING;end" />
++        <favorite launcher:uri="sms:" />
++        <favorite launcher:uri="smsto:" />
++        <favorite launcher:uri="mms:" />
++        <favorite launcher:uri="mmsto:" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="2"
++        launcher:x="2"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="3"
++        launcher:x="3"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_BROWSER;end" />
++        <favorite launcher:uri="http://www.example.com/" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="4"
++        launcher:x="4"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end" />
++        <favorite launcher:uri="#Intent;action=android.intent.action.CAMERA_BUTTON;end" />
++    </resolve>
++
++    <!-- Screen 0 (fits both 5x3 and 5x4 cleanly) -->
++    <appwidget
++        launcher:packageName="com.android.deskclock"
++        launcher:className="com.android.alarmclock.DigitalAppWidgetProvider"
++        launcher:screen="0"
++        launcher:x="0"
++        launcher:y="0"
++        launcher:spanX="5"
++        launcher:spanY="2" />
++
++    <favorite
++        launcher:screen="0"
++        launcher:x="3"
++        launcher:y="2"
++        launcher:packageName="com.android.vending"
++        launcher:className="com.android.vending.AssetBrowserActivity"/>
++
++    <favorite
++        launcher:screen="0"
++        launcher:x="4"
++        launcher:y="2"
++        launcher:packageName="com.android.settings"
++        launcher:className="com.android.settings.Settings" />
++
++</favorites>
+diff --git a/res/xml/default_workspace_6x4.xml b/res/xml/default_workspace_6x4.xml
+new file mode 100644
+index 0000000..496b7ab
+--- /dev/null
++++ b/res/xml/default_workspace_6x4.xml
+@@ -0,0 +1,86 @@
++<?xml version="1.0" encoding="utf-8"?>
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++
++    <!-- Hotseat (6 icons: Dialer, Messaging, Contacts, Browser, Gallery, Camera) -->
++    <resolve
++        launcher:container="-101"
++        launcher:screen="0"
++        launcher:x="0"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.DIAL;end" />
++        <favorite launcher:uri="tel:123" />
++        <favorite launcher:uri="#Intent;action=android.intent.action.CALL_BUTTON;end" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="1"
++        launcher:x="1"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_MESSAGING;end" />
++        <favorite launcher:uri="sms:" />
++        <favorite launcher:uri="smsto:" />
++        <favorite launcher:uri="mms:" />
++        <favorite launcher:uri="mmsto:" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="2"
++        launcher:x="2"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="3"
++        launcher:x="3"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_BROWSER;end" />
++        <favorite launcher:uri="http://www.example.com/" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="4"
++        launcher:x="4"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end" />
++        <favorite launcher:uri="#Intent;type=images/*;end" />
++    </resolve>
++
++    <resolve
++        launcher:container="-101"
++        launcher:screen="5"
++        launcher:x="5"
++        launcher:y="0" >
++        <favorite launcher:uri="#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end" />
++        <favorite launcher:uri="#Intent;action=android.intent.action.CAMERA_BUTTON;end" />
++    </resolve>
++
++    <!-- Screen 0 (fits 6x3, 6x4, and 6x5 cleanly) -->
++    <appwidget
++        launcher:packageName="com.android.deskclock"
++        launcher:className="com.android.alarmclock.DigitalAppWidgetProvider"
++        launcher:screen="0"
++        launcher:x="0"
++        launcher:y="0"
++        launcher:spanX="6"
++        launcher:spanY="2" />
++
++    <favorite
++        launcher:screen="0"
++        launcher:x="4"
++        launcher:y="2"
++        launcher:packageName="com.android.vending"
++        launcher:className="com.android.vending.AssetBrowserActivity"/>
++
++    <favorite
++        launcher:screen="0"
++        launcher:x="5"
++        launcher:y="2"
++        launcher:packageName="com.android.settings"
++        launcher:className="com.android.settings.Settings" />
++
++</favorites>
+diff --git a/res/xml/device_profiles.xml b/res/xml/device_profiles.xml
+index e0082ae..8d9df92 100644
+--- a/res/xml/device_profiles.xml
++++ b/res/xml/device_profiles.xml
+@@ -194,6 +194,116 @@
+ 
+     </grid-option>
+ 
++    <grid-option
++        launcher:name="5_by_3"
++        launcher:numRows="3"
++        launcher:numColumns="5"
++        launcher:numAllAppsColumns="5"
++        launcher:numFolderRows="3"
++        launcher:numFolderColumns="4"
++        launcher:numHotseatIcons="5"
++        launcher:numExtendedHotseatIcons="5"
++        launcher:dbFile="launcher_5_by_3.db"
++        launcher:inlineNavButtonsEndSpacing="@dimen/taskbar_button_margin_split"
++        launcher:defaultLayoutId="@xml/default_workspace_5x4"
++        launcher:deviceCategory="phone|multi_display" >
++
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="64"
++            launcher:iconTextSize="13.5"
++            launcher:allAppsIconSize="56"
++            launcher:allAppsIconTextSize="13.0"
++            launcher:allAppsBorderSpace="8"
++            launcher:allAppsCellHeight="86"
++            launcher:hotseatBarBottomSpace="20"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="60"
++            launcher:iconTextSize="13.0"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="8"
++            launcher:allAppsCellHeight="82"
++            launcher:hotseatBarBottomSpace="18"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="56"
++            launcher:iconTextSize="12.5"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="76"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="false" />
++
++    </grid-option>
++
++    <grid-option
++        launcher:name="5_by_4"
++        launcher:numRows="4"
++        launcher:numColumns="5"
++        launcher:numAllAppsColumns="5"
++        launcher:numFolderRows="3"
++        launcher:numFolderColumns="4"
++        launcher:numHotseatIcons="5"
++        launcher:numExtendedHotseatIcons="5"
++        launcher:dbFile="launcher_5_by_4.db"
++        launcher:inlineNavButtonsEndSpacing="@dimen/taskbar_button_margin_split"
++        launcher:defaultLayoutId="@xml/default_workspace_5x4"
++        launcher:deviceCategory="phone|multi_display" >
++
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="58"
++            launcher:iconTextSize="13.0"
++            launcher:allAppsIconSize="56"
++            launcher:allAppsIconTextSize="13.0"
++            launcher:allAppsBorderSpace="8"
++            launcher:allAppsCellHeight="86"
++            launcher:hotseatBarBottomSpace="20"
++            launcher:canBeDefault="true" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="54"
++            launcher:iconTextSize="12.5"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="8"
++            launcher:allAppsCellHeight="82"
++            launcher:hotseatBarBottomSpace="18"
++            launcher:canBeDefault="true" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="50"
++            launcher:iconTextSize="12.0"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="76"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="true" />
++
++    </grid-option>
++
+     <grid-option
+         launcher:name="5_by_5"
+         launcher:numRows="5"
+@@ -243,6 +353,45 @@
+             launcher:startAlignTaskbarLandscape="true"
+             launcher:canBeDefault="true" />
+ 
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="52"
++            launcher:iconTextSize="12.5"
++            launcher:allAppsIconSize="56"
++            launcher:allAppsIconTextSize="13.0"
++            launcher:allAppsBorderSpace="8"
++            launcher:allAppsCellHeight="86"
++            launcher:hotseatBarBottomSpace="18"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="48"
++            launcher:iconTextSize="12.0"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="8"
++            launcher:allAppsCellHeight="82"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="44"
++            launcher:iconTextSize="11.5"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="76"
++            launcher:hotseatBarBottomSpace="14"
++            launcher:canBeDefault="false" />
++
+     </grid-option>
+ 
+     <grid-option
+@@ -391,6 +540,171 @@
+ 
+     </grid-option>
+ 
++    <grid-option
++        launcher:name="6_by_3"
++        launcher:numRows="3"
++        launcher:numColumns="6"
++        launcher:numAllAppsColumns="6"
++        launcher:numFolderRows="3"
++        launcher:numFolderColumns="4"
++        launcher:numHotseatIcons="6"
++        launcher:numExtendedHotseatIcons="6"
++        launcher:dbFile="launcher_6_by_3.db"
++        launcher:inlineNavButtonsEndSpacing="@dimen/taskbar_button_margin_split"
++        launcher:defaultLayoutId="@xml/default_workspace_6x4"
++        launcher:deviceCategory="phone|multi_display" >
++
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="58"
++            launcher:iconTextSize="13.0"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="84"
++            launcher:hotseatBarBottomSpace="20"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="54"
++            launcher:iconTextSize="12.5"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="80"
++            launcher:hotseatBarBottomSpace="18"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="50"
++            launcher:iconTextSize="12.0"
++            launcher:allAppsIconSize="44"
++            launcher:allAppsIconTextSize="11.5"
++            launcher:allAppsBorderSpace="5"
++            launcher:allAppsCellHeight="74"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="false" />
++
++    </grid-option>
++
++    <grid-option
++        launcher:name="6_by_4"
++        launcher:numRows="4"
++        launcher:numColumns="6"
++        launcher:numAllAppsColumns="6"
++        launcher:numFolderRows="3"
++        launcher:numFolderColumns="4"
++        launcher:numHotseatIcons="6"
++        launcher:numExtendedHotseatIcons="6"
++        launcher:dbFile="launcher_6_by_4.db"
++        launcher:inlineNavButtonsEndSpacing="@dimen/taskbar_button_margin_split"
++        launcher:defaultLayoutId="@xml/default_workspace_6x4"
++        launcher:deviceCategory="phone|multi_display" >
++
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="54"
++            launcher:iconTextSize="12.5"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="84"
++            launcher:hotseatBarBottomSpace="18"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="50"
++            launcher:iconTextSize="12.0"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="80"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="46"
++            launcher:iconTextSize="11.5"
++            launcher:allAppsIconSize="44"
++            launcher:allAppsIconTextSize="11.5"
++            launcher:allAppsBorderSpace="5"
++            launcher:allAppsCellHeight="74"
++            launcher:hotseatBarBottomSpace="14"
++            launcher:canBeDefault="false" />
++
++    </grid-option>
++
++    <grid-option
++        launcher:name="6_by_5_phone"
++        launcher:numRows="5"
++        launcher:numColumns="6"
++        launcher:numAllAppsColumns="6"
++        launcher:numFolderRows="4"
++        launcher:numFolderColumns="4"
++        launcher:numHotseatIcons="6"
++        launcher:numExtendedHotseatIcons="6"
++        launcher:dbFile="launcher_6_by_5.db"
++        launcher:inlineNavButtonsEndSpacing="@dimen/taskbar_button_margin_split"
++        launcher:defaultLayoutId="@xml/default_workspace_6x4"
++        launcher:deviceCategory="phone|multi_display" >
++
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="50"
++            launcher:iconTextSize="12.0"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="84"
++            launcher:hotseatBarBottomSpace="18"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="46"
++            launcher:iconTextSize="11.5"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="80"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="42"
++            launcher:iconTextSize="11.0"
++            launcher:allAppsIconSize="44"
++            launcher:allAppsIconTextSize="11.5"
++            launcher:allAppsBorderSpace="5"
++            launcher:allAppsCellHeight="74"
++            launcher:hotseatBarBottomSpace="14"
++            launcher:canBeDefault="false" />
++
++    </grid-option>
++
+     <grid-option
+         launcher:name="6_by_6"
+         launcher:numRows="6"
+@@ -414,6 +728,45 @@
+             launcher:startAlignTaskbarLandscape="true"
+             launcher:canBeDefault="true" />
+ 
++        <display-option
++            launcher:name="Q100 190dpi"
++            launcher:minWidthDps="606"
++            launcher:minHeightDps="525"
++            launcher:iconImageSize="46"
++            launcher:iconTextSize="11.5"
++            launcher:allAppsIconSize="52"
++            launcher:allAppsIconTextSize="12.5"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="84"
++            launcher:hotseatBarBottomSpace="16"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 210dpi"
++            launcher:minWidthDps="549"
++            launcher:minHeightDps="475"
++            launcher:iconImageSize="42"
++            launcher:iconTextSize="11.0"
++            launcher:allAppsIconSize="48"
++            launcher:allAppsIconTextSize="12.0"
++            launcher:allAppsBorderSpace="6"
++            launcher:allAppsCellHeight="80"
++            launcher:hotseatBarBottomSpace="14"
++            launcher:canBeDefault="false" />
++
++        <display-option
++            launcher:name="Q100 240dpi"
++            launcher:minWidthDps="480"
++            launcher:minHeightDps="415"
++            launcher:iconImageSize="38"
++            launcher:iconTextSize="10.5"
++            launcher:allAppsIconSize="44"
++            launcher:allAppsIconTextSize="11.5"
++            launcher:allAppsBorderSpace="5"
++            launcher:allAppsCellHeight="74"
++            launcher:hotseatBarBottomSpace="12"
++            launcher:canBeDefault="false" />
++
+     </grid-option>
+ 
+     <grid-option
+diff --git a/src/com/android/launcher3/DeviceProfile.java b/src/com/android/launcher3/DeviceProfile.java
+index fd203ab..515f147 100644
+--- a/src/com/android/launcher3/DeviceProfile.java
++++ b/src/com/android/launcher3/DeviceProfile.java
+@@ -1748,8 +1748,7 @@ public class DeviceProfile {
+                 throw new IllegalArgumentException("Window bounds not set");
+             }
+             if (mTransposeLayoutWithOrientation == null) {
+-                mTransposeLayoutWithOrientation =
+-                        !(mInfo.isLargeScreen(mWindowBounds) || mInv.isFixedLandscape);
++                mTransposeLayoutWithOrientation = false;
+             }
+             if (mIsGestureMode == null) {
+                 mIsGestureMode = mInfo.getNavigationMode().hasGestures;
+diff --git a/src/com/android/launcher3/LauncherFiles.java b/src/com/android/launcher3/LauncherFiles.java
+index 9fe8011..ef6dda7 100644
+--- a/src/com/android/launcher3/LauncherFiles.java
++++ b/src/com/android/launcher3/LauncherFiles.java
+@@ -20,6 +20,10 @@ public class LauncherFiles {
+     public static final String LAUNCHER_5_BY_7_DB = "launcher_5_by_7.db";
+     public static final String LAUNCHER_6_BY_6_DB = "launcher_6_by_6.db";
+     public static final String LAUNCHER_6_BY_5_DB = "launcher_6_by_5.db";
++    public static final String LAUNCHER_6_BY_4_DB = "launcher_6_by_4.db";
++    public static final String LAUNCHER_6_BY_3_DB = "launcher_6_by_3.db";
++    public static final String LAUNCHER_5_BY_4_DB = "launcher_5_by_4.db";
++    public static final String LAUNCHER_5_BY_3_DB = "launcher_5_by_3.db";
+     public static final String LAUNCHER_4_BY_5_DB = "launcher_4_by_5.db";
+     public static final String LAUNCHER_4_BY_6_DB = "launcher_4_by_6.db";
+     public static final String LAUNCHER_5_BY_6_DB = "launcher_5_by_6.db";
+@@ -51,6 +55,10 @@ public class LauncherFiles {
+             LAUNCHER_5_BY_7_DB,
+             LAUNCHER_6_BY_6_DB,
+             LAUNCHER_6_BY_5_DB,
++            LAUNCHER_6_BY_4_DB,
++            LAUNCHER_6_BY_3_DB,
++            LAUNCHER_5_BY_4_DB,
++            LAUNCHER_5_BY_3_DB,
+             LAUNCHER_4_BY_5_DB,
+             LAUNCHER_4_BY_6_DB,
+             LAUNCHER_5_BY_6_DB,
+diff --git a/src/com/android/launcher3/util/WindowBounds.java b/src/com/android/launcher3/util/WindowBounds.java
+index 21d3278..97e4bac 100644
+--- a/src/com/android/launcher3/util/WindowBounds.java
++++ b/src/com/android/launcher3/util/WindowBounds.java
+@@ -18,6 +18,7 @@ package com.android.launcher3.util;
+ import android.graphics.Insets;
+ import android.graphics.Point;
+ import android.graphics.Rect;
++import android.view.Surface;
+ import android.view.WindowInsets.Type;
+ import android.view.WindowMetrics;
+ 
+@@ -89,7 +90,10 @@ public class WindowBounds {
+      * Returns true if the device is in landscape orientation
+      */
+     public final boolean isLandscape() {
+-        return bounds.width() > bounds.height();
++        if (rotationHint >= 0) {
++            return rotationHint == Surface.ROTATION_90 || rotationHint == Surface.ROTATION_270;
++        }
++        return bounds.width() > bounds.height() && bounds.width() * 10 > bounds.height() * 12;
+     }
+ 
+     /**

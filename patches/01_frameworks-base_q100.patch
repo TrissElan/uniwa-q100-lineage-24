@@ -1,0 +1,1211 @@
+diff --git a/core/java/android/view/View.java b/core/java/android/view/View.java
+index 50b7ad768..3c2e6de04 100644
+--- a/core/java/android/view/View.java
++++ b/core/java/android/view/View.java
+@@ -2884,6 +2884,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+     static final int PFLAG_LAYOUT_REQUIRED             = 0x00002000;
+ 
+     private static final int PFLAG_PRESSED             = 0x00004000;
++    static final int FLAG_HYN_KEYPAD_PAD = 0x00010000;
+ 
+     /** @hide */
+     static final int PFLAG_DRAWING_CACHE_VALID         = 0x00008000;
+@@ -18474,6 +18475,18 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+             switch (action) {
+                 case MotionEvent.ACTION_UP:
+                     mPrivateFlags3 &= ~PFLAG3_FINGER_DOWN;
++                    if ((event.getFlags() & FLAG_HYN_KEYPAD_PAD) != 0) {
++                        mPrivateFlags &= ~PFLAG_PREPRESSED;
++                        removeTapCallback();
++                        removeLongPressCallback();
++                        mInContextButtonPress = false;
++                        mHasPerformedLongPress = false;
++                        mIgnoreNextUpEvent = false;
++                        if ((mPrivateFlags & PFLAG_PRESSED) != 0) {
++                            setPressed(false);
++                        }
++                        break;
++                    }
+                     if ((viewFlags & TOOLTIP) == TOOLTIP) {
+                         handleTooltipUp();
+                     }
+@@ -18542,6 +18555,9 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+                         mPrivateFlags3 |= PFLAG3_FINGER_DOWN;
+                     }
+                     mHasPerformedLongPress = false;
++                    if ((event.getFlags() & FLAG_HYN_KEYPAD_PAD) != 0) {
++                        break;
++                    }
+ 
+                     if (!clickable) {
+                         checkForLongClick(
+diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
+index f4c299953..2845c3673 100644
+--- a/core/java/android/view/ViewRootImpl.java
++++ b/core/java/android/view/ViewRootImpl.java
+@@ -8777,8 +8777,34 @@ public final class ViewRootImpl implements ViewParent,
+             return FORWARD;
+         }
+ 
++        private boolean mHynKeypadPadDown;
++        private float mHynKeypadPadDownX;
++        private float mHynKeypadPadDownY;
++
+         private int processPointerEvent(QueuedInputEvent q) {
+             final MotionEvent event = (MotionEvent)q.mEvent;
++            if ((event.getFlags() & View.FLAG_HYN_KEYPAD_PAD) != 0) {
++                final int maskedAction = event.getActionMasked();
++                if (maskedAction == MotionEvent.ACTION_DOWN) {
++                    mHynKeypadPadDown = true;
++                    mHynKeypadPadDownX = event.getRawX();
++                    mHynKeypadPadDownY = event.getRawY();
++                } else if (maskedAction == MotionEvent.ACTION_MOVE && mHynKeypadPadDown) {
++                    final float dx = event.getRawX() - mHynKeypadPadDownX;
++                    final float dy = event.getRawY() - mHynKeypadPadDownY;
++                    final int slop = mViewConfiguration.getScaledTouchSlop();
++                    if (dx * dx + dy * dy > slop * slop) {
++                        mHynKeypadPadDown = false;
++                    }
++                } else if (maskedAction == MotionEvent.ACTION_UP) {
++                    if (mHynKeypadPadDown) {
++                        mHynKeypadPadDown = false;
++                        event.setAction(MotionEvent.ACTION_CANCEL);
++                    }
++                } else if (maskedAction == MotionEvent.ACTION_CANCEL) {
++                    mHynKeypadPadDown = false;
++                }
++            }
+             final int action = event.getAction();
+             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                 mIsPressedGesture = false;
+diff --git a/core/java/com/android/internal/content/MicrogUtils.java b/core/java/com/android/internal/content/MicrogUtils.java
+index 71b32ff6b..06acce683 100644
+--- a/core/java/com/android/internal/content/MicrogUtils.java
++++ b/core/java/com/android/internal/content/MicrogUtils.java
+@@ -47,7 +47,7 @@ public final class MicrogUtils {
+      */
+     public static boolean isMicrogSigned(@NonNull AndroidPackage pkg) {
+         SigningDetails signingDetails = pkg.getSigningDetails();
+-        return isDebuggable() && isMicrogPackageName(pkg.getPackageName())
++        return isMicrogPackageName(pkg.getPackageName())
+                 && signingDetails != null
+                 && Signature.areExactMatch(signingDetails, new Signature[]{REAL_SIGNATURE});
+     }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/DisplayLayout.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/DisplayLayout.java
+index 4ba5e2bc1..1ddb5933d 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/DisplayLayout.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/DisplayLayout.java
+@@ -36,6 +36,7 @@ import android.graphics.PointF;
+ import android.graphics.Rect;
+ import android.graphics.RectF;
+ import android.os.SystemProperties;
++import android.os.UserHandle;
+ import android.provider.Settings;
+ import android.util.DisplayMetrics;
+ import android.util.Size;
+@@ -479,6 +480,10 @@ public class DisplayLayout {
+ 
+     static boolean hasNavigationBar(DisplayInfo info, Context context, int displayId) {
+         if (displayId == Display.DEFAULT_DISPLAY) {
++            if (Settings.Secure.getIntForUser(context.getContentResolver(),
++                    "q100_hide_navbar", 0, UserHandle.USER_CURRENT) == 1) {
++                return false;
++            }
+             // Allow a system property to override this. Used by the emulator.
+             final String navBarOverride = SystemProperties.get("qemu.hw.mainkeys");
+             if ("1".equals(navBarOverride)) {
+@@ -509,7 +514,7 @@ public class DisplayLayout {
+             int displayHeight, int rotation) {
+         boolean navBarCanMove = displayWidth != displayHeight && res.getBoolean(
+                 com.android.internal.R.bool.config_navBarCanMove);
+-        if (navBarCanMove && displayWidth > displayHeight) {
++        if (navBarCanMove && displayWidth < displayHeight) {
+             if (rotation == Surface.ROTATION_90) {
+                 return NAV_BAR_RIGHT;
+             } else {
+diff --git a/packages/SettingsLib/src/com/android/settingslib/display/DisplayDensityUtils.java b/packages/SettingsLib/src/com/android/settingslib/display/DisplayDensityUtils.java
+index 0d7f03e17..768e6cf46 100644
+--- a/packages/SettingsLib/src/com/android/settingslib/display/DisplayDensityUtils.java
++++ b/packages/SettingsLib/src/com/android/settingslib/display/DisplayDensityUtils.java
+@@ -240,84 +240,110 @@ public class DisplayDensityUtils {
+         final int minDimensionDp = isDesktopSupported
+                 ? WindowManager.LARGE_SCREEN_SMALLEST_SCREEN_WIDTH_DP : MIN_DIMENSION_DP;
+ 
++        final int maxDensity =
++                DisplayMetrics.DENSITY_MEDIUM * minDimensionPx / minDimensionDp;
++
++        String[] entries;
++        int[] values;
++        float[] valuesFloat;
++        int curIndex = 0;
++        int resolvedDefaultDensity = defaultDensity;
++
+         if (currentDisplayInfo.type == Display.TYPE_INTERNAL) {
+-            maxScaleFraction = R.fraction.display_density_max_scale;
+-            minScaleFraction = R.fraction.display_density_min_scale;
+-            summariesSmaller = SUMMARIES_SMALLER;
+-            summariesLarger = SUMMARIES_LARGER;
++            final int[] fixedValues = new int[]{180, 190, 200, 210, 220, 230, 240};
++            final int[] fixedSummaries = new int[]{
++                    R.string.screen_zoom_summary_small,
++                    SUMMARY_DEFAULT,
++                    R.string.screen_zoom_summary_large,
++                    R.string.screen_zoom_summary_larger,
++                    R.string.screen_zoom_summary_very_large,
++                    R.string.screen_zoom_summary_extra_large,
++                    R.string.screen_zoom_summary_largest,
++            };
++            entries = new String[fixedValues.length];
++            values = new int[fixedValues.length];
++            valuesFloat = new float[fixedValues.length];
++            resolvedDefaultDensity = fixedValues[1];
++            for (int i = 0; i < fixedValues.length; i++) {
++                values[i] = fixedValues[i];
++                valuesFloat[i] = (float) fixedValues[i];
++                entries[i] = res.getString(fixedSummaries[i]);
++                if (currentDensity == values[i]
++                        || (i == 1 && currentDensity == defaultDensity)) {
++                    currentDensityIndex = i;
++                }
++            }
++            curIndex = fixedValues.length;
+         } else {
+             // Use bigger range of density values for external displays.
+             maxScaleFraction = R.fraction.external_display_density_max_scale;
+             minScaleFraction = R.fraction.external_display_density_min_scale;
+             summariesSmaller = SUMMARIES_SMALLER_EXTENDED;
+             summariesLarger = SUMMARIES_LARGER_EXTENDED;
+-        }
+-
+-        // Compute number of "larger" and "smaller" scales for this display.
+-        final int maxDensity =
+-                DisplayMetrics.DENSITY_MEDIUM * minDimensionPx / minDimensionDp;
+-        final float maxScaleDimen = context.getResources().getFraction(
+-                maxScaleFraction, 1, 1);
+-        final float maxScale = Math.min(maxScaleDimen, maxDensity / (float) defaultDensity);
+-        final float minScale = context.getResources().getFraction(
+-                minScaleFraction, 1, 1);
+-        final float minScaleInterval = context.getResources().getFraction(
+-                R.fraction.display_density_min_scale_interval, 1, 1);
+-        final int numLarger = (int) MathUtils.constrain((maxScale - 1) / minScaleInterval,
+-                0, summariesLarger.length);
+-        final int numSmaller = (int) MathUtils.constrain((1 - minScale) / minScaleInterval,
+-                0, summariesSmaller.length);
+-
+-        String[] entries = new String[1 + numSmaller + numLarger];
+-        int[] values = new int[entries.length];
+-        float[] valuesFloat = new float[entries.length];
+-        int curIndex = 0;
+ 
+-        if (numSmaller > 0) {
+-            final float interval = (1 - minScale) / numSmaller;
+-            for (int i = numSmaller - 1; i >= 0; i--) {
+-                // Save the float density value before rounding to be used to set the density ratio
+-                // of overridden density to default density in WM.
+-                final float densityFloat = defaultDensity * (1 - (i + 1) * interval);
+-                // Round down to a multiple of 2 by truncating the low bit.
+-                // LINT.IfChange
+-                final int density = ((int) densityFloat) & ~1;
+-                // LINT.ThenChange(/services/core/java/com/android/server/wm/DisplayContent.java:getBaseDensityFromRatio)
+-                if (currentDensity == density) {
+-                    currentDensityIndex = curIndex;
++            // Compute number of "larger" and "smaller" scales for this display.
++            final float maxScaleDimen = context.getResources().getFraction(
++                    maxScaleFraction, 1, 1);
++            final float maxScale = Math.min(maxScaleDimen, maxDensity / (float) defaultDensity);
++            final float minScale = context.getResources().getFraction(
++                    minScaleFraction, 1, 1);
++            final float minScaleInterval = context.getResources().getFraction(
++                    R.fraction.display_density_min_scale_interval, 1, 1);
++            final int numLarger = (int) MathUtils.constrain((maxScale - 1) / minScaleInterval,
++                    0, summariesLarger.length);
++            final int numSmaller = (int) MathUtils.constrain((1 - minScale) / minScaleInterval,
++                    0, summariesSmaller.length);
++
++            entries = new String[1 + numSmaller + numLarger];
++            values = new int[entries.length];
++            valuesFloat = new float[entries.length];
++
++            if (numSmaller > 0) {
++                final float interval = (1 - minScale) / numSmaller;
++                for (int i = numSmaller - 1; i >= 0; i--) {
++                    // Save the float density value before rounding to be used to set the density ratio
++                    // of overridden density to default density in WM.
++                    final float densityFloat = defaultDensity * (1 - (i + 1) * interval);
++                    // Round down to a multiple of 2 by truncating the low bit.
++                    // LINT.IfChange
++                    final int density = ((int) densityFloat) & ~1;
++                    // LINT.ThenChange(/services/core/java/com/android/server/wm/DisplayContent.java:getBaseDensityFromRatio)
++                    if (currentDensity == density) {
++                        currentDensityIndex = curIndex;
++                    }
++                    values[curIndex] = density;
++                    valuesFloat[curIndex] = densityFloat;
++                    entries[curIndex] = res.getString(summariesSmaller[i]);
++                    curIndex++;
+                 }
+-                values[curIndex] = density;
+-                valuesFloat[curIndex] = densityFloat;
+-                entries[curIndex] = res.getString(summariesSmaller[i]);
+-                curIndex++;
+             }
+-        }
+ 
+-        if (currentDensity == defaultDensity) {
+-            currentDensityIndex = curIndex;
+-        }
+-        values[curIndex] = defaultDensity;
+-        valuesFloat[curIndex] = (float) defaultDensity;
+-        entries[curIndex] = res.getString(SUMMARY_DEFAULT);
+-        curIndex++;
+-
+-        if (numLarger > 0) {
+-            final float interval = (maxScale - 1) / numLarger;
+-            for (int i = 0; i < numLarger; i++) {
+-                // Save the float density value before rounding to be used to set the density ratio
+-                // of overridden density to default density in WM.
+-                final float densityFloat = defaultDensity * (1 + (i + 1) * interval);
+-                // Round down to a multiple of 2 by truncating the low bit.
+-                // LINT.IfChange
+-                final int density = ((int) densityFloat) & ~1;
+-                // LINT.ThenChange(/services/core/java/com/android/server/wm/DisplayContent.java:getBaseDensityFromRatio)
+-                if (currentDensity == density) {
+-                    currentDensityIndex = curIndex;
++            if (currentDensity == defaultDensity) {
++                currentDensityIndex = curIndex;
++            }
++            values[curIndex] = defaultDensity;
++            valuesFloat[curIndex] = (float) defaultDensity;
++            entries[curIndex] = res.getString(SUMMARY_DEFAULT);
++            curIndex++;
++
++            if (numLarger > 0) {
++                final float interval = (maxScale - 1) / numLarger;
++                for (int i = 0; i < numLarger; i++) {
++                    // Save the float density value before rounding to be used to set the density ratio
++                    // of overridden density to default density in WM.
++                    final float densityFloat = defaultDensity * (1 + (i + 1) * interval);
++                    // Round down to a multiple of 2 by truncating the low bit.
++                    // LINT.IfChange
++                    final int density = ((int) densityFloat) & ~1;
++                    // LINT.ThenChange(/services/core/java/com/android/server/wm/DisplayContent.java:getBaseDensityFromRatio)
++                    if (currentDensity == density) {
++                        currentDensityIndex = curIndex;
++                    }
++                    values[curIndex] = density;
++                    valuesFloat[curIndex] = densityFloat;
++                    entries[curIndex] = res.getString(summariesLarger[i]);
++                    curIndex++;
+                 }
+-                values[curIndex] = density;
+-                valuesFloat[curIndex] = densityFloat;
+-                entries[curIndex] = res.getString(summariesLarger[i]);
+-                curIndex++;
+             }
+         }
+ 
+@@ -376,7 +402,7 @@ public class DisplayDensityUtils {
+             displayIndex = curIndex;
+         }
+ 
+-        mDefaultDensity = defaultDensity;
++        mDefaultDensity = resolvedDefaultDensity;
+         mCurrentIndex = displayIndex;
+         mEntries = entries;
+         mValues = values;
+diff --git a/packages/SystemUI/src/com/android/systemui/classifier/DistanceClassifier.java b/packages/SystemUI/src/com/android/systemui/classifier/DistanceClassifier.java
+index 9d512f97d..0ad4d0e5b 100644
+--- a/packages/SystemUI/src/com/android/systemui/classifier/DistanceClassifier.java
++++ b/packages/SystemUI/src/com/android/systemui/classifier/DistanceClassifier.java
+@@ -49,11 +49,11 @@ import javax.inject.Inject;
+ class DistanceClassifier extends FalsingClassifier {
+ 
+     private static final float HORIZONTAL_FLING_THRESHOLD_DISTANCE_IN = 1;
+-    private static final float VERTICAL_FLING_THRESHOLD_DISTANCE_IN = 1.5f;
++    private static final float VERTICAL_FLING_THRESHOLD_DISTANCE_IN = 1.05f;
+     private static final float HORIZONTAL_SWIPE_THRESHOLD_DISTANCE_IN = 3;
+-    private static final float VERTICAL_SWIPE_THRESHOLD_DISTANCE_IN = 3;
++    private static final float VERTICAL_SWIPE_THRESHOLD_DISTANCE_IN = 1.6f;
+     private static final float VELOCITY_TO_DISTANCE = 30f;
+-    private static final float SCREEN_FRACTION_MAX_DISTANCE = 0.8f;
++    private static final float SCREEN_FRACTION_MAX_DISTANCE = 0.55f;
+ 
+     private final float mVerticalFlingThresholdPx;
+     private final float mHorizontalFlingThresholdPx;
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java b/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
+index 3cb8771cf..a41209399 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
+@@ -163,6 +163,27 @@ public class NavigationBarControllerImpl implements
+                 mainCoroutineDispatcher);
+         mIsLargeScreen = isLargeScreen(mContext);
+         mIsPhone = determineIfPhone(mContext, deviceStateManager);
++        mContext.getContentResolver().registerContentObserver(
++                android.provider.Settings.Secure.getUriFor("q100_hide_navbar"),
++                false,
++                new android.database.ContentObserver(null) {
++                    @Override
++                    public void onChange(boolean selfChange) {
++                        mExecutor.execute(() -> {
++                            final int defaultDisplayId = mDisplayTracker.getDefaultDisplayId();
++                            final boolean hasNav = updateHasNavBarForDisplay(defaultDisplayId);
++                            if (!hasNav) {
++                                removeNavigationBar(defaultDisplayId);
++                                mTaskbarDelegate.destroy();
++                            } else if (!initializeTaskbarIfNecessary()
++                                    && mNavigationBars.get(defaultDisplayId) == null) {
++                                createNavigationBar(
++                                        mDisplayManager.getDisplay(defaultDisplayId), null, null);
++                            }
++                        });
++                    }
++                },
++                android.os.UserHandle.USER_ALL);
+         dumpManager.registerDumpable(this);
+     }
+ 
+diff --git a/services/core/java/com/android/server/display/HighBrightnessModeController.java b/services/core/java/com/android/server/display/HighBrightnessModeController.java
+index c742640be..efd13ad8c 100644
+--- a/services/core/java/com/android/server/display/HighBrightnessModeController.java
++++ b/services/core/java/com/android/server/display/HighBrightnessModeController.java
+@@ -61,6 +61,8 @@ class HighBrightnessModeController {
+     // 'adb shell setprop persist.log.tag.HighBrightnessModeController DEBUG && adb reboot'
+     private static final boolean DEBUG = DebugUtils.isDebuggable(TAG);
+ 
++    private static final String SETTING_Q100_HBM_OUTDOOR_ENABLED = "q100_hbm_outdoor_enabled";
++
+     @VisibleForTesting
+     static final float HBM_TRANSITION_POINT_INVALID = Float.POSITIVE_INFINITY;
+ 
+@@ -110,6 +112,7 @@ class HighBrightnessModeController {
+     private float mMaxDesiredHdrSdrRatio = DEFAULT_MAX_DESIRED_HDR_SDR_RATIO;
+     private boolean mForceHbmChangeCallback = false;
+     private boolean mIsBlockedByLowPowerMode = false;
++    private boolean mIsOutdoorModeEnabled = true;
+     private int mWidth;
+     private int mHeight;
+     private float mAmbientLux;
+@@ -314,8 +317,8 @@ class HighBrightnessModeController {
+             recalculateTimeAllowance();
+             if (!mHbmData.allowInLowPowerMode) {
+                 mIsBlockedByLowPowerMode = false;
+-                mSettingsObserver.startObserving();
+             }
++            mSettingsObserver.startObserving();
+         }
+     }
+ 
+@@ -403,7 +406,7 @@ class HighBrightnessModeController {
+         }
+         return !mIsHdrLayerPresent
+                 && (mIsAutoBrightnessEnabled && mIsTimeAvailable && mIsInAllowedAmbientRange
+-                && !mIsBlockedByLowPowerMode);
++                && !mIsBlockedByLowPowerMode && mIsOutdoorModeEnabled);
+     }
+ 
+     /**
+@@ -704,6 +707,8 @@ class HighBrightnessModeController {
+     private final class SettingsObserver extends ContentObserver {
+         private final Uri mLowPowerModeSetting = Settings.Global.getUriFor(
+                 Settings.Global.LOW_POWER_MODE);
++        private final Uri mOutdoorModeSetting = Settings.Secure.getUriFor(
++                SETTING_Q100_HBM_OUTDOOR_ENABLED);
+         private boolean mStarted;
+ 
+         SettingsObserver(Handler handler) {
+@@ -712,20 +717,29 @@ class HighBrightnessModeController {
+ 
+         @Override
+         public void onChange(boolean selfChange, Uri uri) {
+-            updateLowPower();
++            if (!mHbmData.allowInLowPowerMode) {
++                updateLowPower();
++            }
++            updateOutdoorMode();
+         }
+ 
+         void startObserving() {
+             if (!mStarted) {
+                 mContext.getContentResolver().registerContentObserver(mLowPowerModeSetting,
+                         false /*notifyForDescendants*/, this, UserHandle.USER_ALL);
++                mContext.getContentResolver().registerContentObserver(mOutdoorModeSetting,
++                        false /*notifyForDescendants*/, this, UserHandle.USER_ALL);
+                 mStarted = true;
+-                updateLowPower();
++                if (!mHbmData.allowInLowPowerMode) {
++                    updateLowPower();
++                }
++                updateOutdoorMode();
+             }
+         }
+ 
+         void stopObserving() {
+             mIsBlockedByLowPowerMode = false;
++            mIsOutdoorModeEnabled = true;
+             if (mStarted) {
+                 mContext.getContentResolver().unregisterContentObserver(this);
+                 mStarted = false;
+@@ -749,6 +763,17 @@ class HighBrightnessModeController {
+             return Settings.Global.getInt(
+                     mContext.getContentResolver(), Settings.Global.LOW_POWER_MODE, 0) != 0;
+         }
++
++        private void updateOutdoorMode() {
++            final boolean enabled = Settings.Secure.getIntForUser(
++                    mContext.getContentResolver(), SETTING_Q100_HBM_OUTDOOR_ENABLED, 1,
++                    UserHandle.USER_CURRENT) != 0;
++            if (enabled == mIsOutdoorModeEnabled) {
++                return;
++            }
++            mIsOutdoorModeEnabled = enabled;
++            updateHbmMode();
++        }
+     }
+ 
+     public static class Injector {
+diff --git a/services/core/java/com/android/server/input/InputSettingsObserver.java b/services/core/java/com/android/server/input/InputSettingsObserver.java
+index 67340308c..46834788f 100644
+--- a/services/core/java/com/android/server/input/InputSettingsObserver.java
++++ b/services/core/java/com/android/server/input/InputSettingsObserver.java
+@@ -138,7 +138,13 @@ class InputSettingsObserver extends ContentObserver {
+                         (reason) -> updateTouchpadThreeFingerTapShortcutEnabled()),
+                 Map.entry(LineageSettings.System.getUriFor(
+                                 LineageSettings.System.SWAP_VOLUME_KEYS_ON_ROTATION),
+-                        (reason) -> updateVolumeKeysRotation()));
++                        (reason) -> updateVolumeKeysRotation()),
++                Map.entry(Settings.Secure.getUriFor("q100_pad_mode"),
++                        (reason) -> updateQ100PadConfig()),
++                Map.entry(Settings.Secure.getUriFor("q100_pad_ime_mode"),
++                        (reason) -> updateQ100PadConfig()),
++                Map.entry(Settings.Secure.getUriFor("q100_pad_cooldown_ms"),
++                        (reason) -> updateQ100PadConfig()));
+     }
+ 
+     /**
+@@ -283,6 +289,19 @@ class InputSettingsObserver extends ContentObserver {
+                         UserHandle.USER_CURRENT));
+     }
+ 
++    private void updateQ100PadConfig() {
++        final int mode = Math.max(0, Math.min(3, Settings.Secure.getIntForUser(
++                mContext.getContentResolver(), "q100_pad_mode", 0,
++                UserHandle.USER_CURRENT)));
++        final int imeMode = Math.max(0, Math.min(2, Settings.Secure.getIntForUser(
++                mContext.getContentResolver(), "q100_pad_ime_mode", 0,
++                UserHandle.USER_CURRENT)));
++        final int cooldownMs = Math.max(0, Math.min(10000, Settings.Secure.getIntForUser(
++                mContext.getContentResolver(), "q100_pad_cooldown_ms", 500,
++                UserHandle.USER_CURRENT)));
++        mNative.setQ100PadConfig(mode, imeMode, cooldownMs);
++    }
++
+     private void updateAccessibilityLargePointer() {
+         final int accessibilityConfig = Settings.Secure.getIntForUser(
+                 mContext.getContentResolver(), Settings.Secure.ACCESSIBILITY_LARGE_POINTER_ICON,
+diff --git a/services/core/java/com/android/server/input/KeyboardLayoutManager.java b/services/core/java/com/android/server/input/KeyboardLayoutManager.java
+index 109b862cc..8ef02d0af 100644
+--- a/services/core/java/com/android/server/input/KeyboardLayoutManager.java
++++ b/services/core/java/com/android/server/input/KeyboardLayoutManager.java
+@@ -857,6 +857,10 @@ class KeyboardLayoutManager implements InputManager.InputDeviceListener {
+             if (isVirtualDevice(deviceId)) {
+                 continue;
+             }
++            final InputDevice inputDevice = getInputDevice(deviceId);
++            if (inputDevice != null && !inputDevice.isExternal()) {
++                continue;
++            }
+             // If we have a keyboard with no selected layouts, we should always show missing
+             // layout notification even if there are other keyboards that are configured properly.
+             if (!config.hasConfiguredLayouts()) {
+diff --git a/services/core/java/com/android/server/input/NativeInputManagerService.java b/services/core/java/com/android/server/input/NativeInputManagerService.java
+index ba43c1b3d..9311a794b 100644
+--- a/services/core/java/com/android/server/input/NativeInputManagerService.java
++++ b/services/core/java/com/android/server/input/NativeInputManagerService.java
+@@ -178,6 +178,8 @@ interface NativeInputManagerService {
+ 
+     void setVolumeKeysRotation(int mode);
+ 
++    void setQ100PadConfig(int mode, int imeMode, int cooldownMs);
++
+     void setNonInteractiveDisplays(int[] displayIds);
+ 
+     void reloadCalibration();
+@@ -544,6 +546,9 @@ interface NativeInputManagerService {
+         @Override
+         public native void setVolumeKeysRotation(int mode);
+ 
++        @Override
++        public native void setQ100PadConfig(int mode, int imeMode, int cooldownMs);
++
+         @Override
+         public native void setNonInteractiveDisplays(int[] displayIds);
+ 
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index e17c6ae56..ff1fa506f 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -685,7 +685,11 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+     private Action mMenuPressAction;
+     private Action mMenuLongPressAction;
+     private Action mAssistPressAction;
++    private Action mAssistDoubleTapAction = Action.NOTHING;
+     private Action mAssistLongPressAction;
++    private String mAssistAppPackage;
++    private String mAssistDoubleTapAppPackage;
++    private String mAssistLongPressAppPackage;
+     private Action mAppSwitchPressAction;
+     private Action mAppSwitchLongPressAction;
+     private Action mEdgeLongSwipeAction;
+@@ -1031,9 +1035,21 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             resolver.registerContentObserver(LineageSettings.System.getUriFor(
+                     LineageSettings.System.KEY_ASSIST_ACTION), false, this,
+                     UserHandle.USER_ALL);
++            resolver.registerContentObserver(LineageSettings.System.getUriFor(
++                    LineageSettings.System.KEY_ASSIST_DOUBLE_TAP_ACTION), false, this,
++                    UserHandle.USER_ALL);
+             resolver.registerContentObserver(LineageSettings.System.getUriFor(
+                     LineageSettings.System.KEY_ASSIST_LONG_PRESS_ACTION), false, this,
+                     UserHandle.USER_ALL);
++            resolver.registerContentObserver(LineageSettings.System.getUriFor(
++                    LineageSettings.System.KEY_ASSIST_APP_PACKAGE), false, this,
++                    UserHandle.USER_ALL);
++            resolver.registerContentObserver(LineageSettings.System.getUriFor(
++                    LineageSettings.System.KEY_ASSIST_DOUBLE_TAP_APP_PACKAGE), false, this,
++                    UserHandle.USER_ALL);
++            resolver.registerContentObserver(LineageSettings.System.getUriFor(
++                    LineageSettings.System.KEY_ASSIST_LONG_PRESS_APP_PACKAGE), false, this,
++                    UserHandle.USER_ALL);
+             resolver.registerContentObserver(LineageSettings.System.getUriFor(
+                     LineageSettings.System.KEY_APP_SWITCH_ACTION), false, this,
+                     UserHandle.USER_ALL);
+@@ -1794,8 +1810,21 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                     KeyEvent.KEYCODE_ASSIST, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                     KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
+ 
+-            performKeyAction(mAssistPressAction, event,
+-                    AssistUtils.INVOCATION_TYPE_ASSIST_BUTTON);
++            performAssistAction(mAssistPressAction, mAssistAppPackage, event);
++        }
++    }
++
++    private void assistDoubleTap() {
++        if (canPerformKeyAction(mAssistDoubleTapAction)) {
++            if (mAssistDoubleTapAction != Action.APP_SWITCH) {
++                cancelPreloadRecentApps();
++            }
++            long now = SystemClock.uptimeMillis();
++            KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
++                    KeyEvent.KEYCODE_ASSIST, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
++                    KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
++
++            performAssistAction(mAssistDoubleTapAction, mAssistDoubleTapAppPackage, event);
+         }
+     }
+ 
+@@ -1811,8 +1840,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                     KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD);
+ 
+             performLongPressHapticFeedback(mAssistLongPressAction, "Assist - Long Press");
+-            performKeyAction(mAssistLongPressAction, event,
+-                    AssistUtils.INVOCATION_TYPE_ASSIST_BUTTON);
++            performAssistAction(mAssistLongPressAction, mAssistLongPressAppPackage, event);
+         }
+     }
+ 
+@@ -2303,6 +2331,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                 return false;
+             case PLAY_PAUSE_MUSIC:
+             case CYCLE_RINGER_MODE:
++            case TOGGLE_TORCH:
++            case RING_VIBRATE:
++            case RING_VIBRATE_SILENT:
++            case RING_SILENT:
+                 return true;
+             case LAUNCH_CAMERA:
+             case SLEEP:
+@@ -2356,6 +2388,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             case KILL_APP:
+                 ActionUtils.killForegroundApp(mContext, mCurrentUserId);
+                 break;
++            case HOME:
++                launchHomeFromHotKey(DEFAULT_DISPLAY);
++                break;
++            case TOGGLE_TORCH:
++                toggleTorch();
++                break;
+             case PLAY_PAUSE_MUSIC:
+                 triggerVirtualKeypress(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                 break;
+@@ -2378,6 +2416,79 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         }
+     }
+ 
++    private boolean isKeyguardAllowedAssistAction(Action action) {
++        return action == Action.TOGGLE_TORCH
++                || action == Action.RING_VIBRATE
++                || action == Action.RING_VIBRATE_SILENT
++                || action == Action.RING_SILENT;
++    }
++
++    private void toggleRingerMode(Action action) {
++        AudioManager am = (AudioManager) mContext.getSystemService(Context.AUDIO_SERVICE);
++        if (am == null) {
++            return;
++        }
++        final int current = am.getRingerModeInternal();
++        final int next;
++        if (action == Action.RING_VIBRATE) {
++            next = (current == AudioManager.RINGER_MODE_NORMAL)
++                    ? AudioManager.RINGER_MODE_VIBRATE
++                    : AudioManager.RINGER_MODE_NORMAL;
++        } else if (action == Action.RING_VIBRATE_SILENT) {
++            if (current == AudioManager.RINGER_MODE_NORMAL) {
++                next = AudioManager.RINGER_MODE_VIBRATE;
++            } else if (current == AudioManager.RINGER_MODE_VIBRATE) {
++                next = AudioManager.RINGER_MODE_SILENT;
++            } else {
++                next = AudioManager.RINGER_MODE_NORMAL;
++            }
++        } else {
++            next = (current == AudioManager.RINGER_MODE_NORMAL)
++                    ? AudioManager.RINGER_MODE_SILENT
++                    : AudioManager.RINGER_MODE_NORMAL;
++        }
++        am.setRingerModeInternal(next);
++        if (next == AudioManager.RINGER_MODE_VIBRATE) {
++            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
++                    "Assist - Ringer Vibrate");
++        }
++    }
++
++    private void performAssistAction(Action action, String appPackage, KeyEvent event) {
++        if (action == null || action == Action.NOTHING) {
++            return;
++        }
++        if (action == Action.TOGGLE_TORCH) {
++            toggleTorch();
++            return;
++        }
++        if (action == Action.RING_VIBRATE
++                || action == Action.RING_VIBRATE_SILENT
++                || action == Action.RING_SILENT) {
++            toggleRingerMode(action);
++            return;
++        }
++        if (action == Action.LAUNCH_APP) {
++            if (appPackage != null && !appPackage.isEmpty()) {
++                try {
++                    Intent launchIntent = mContext.getPackageManager()
++                            .getLaunchIntentForPackage(appPackage);
++                    if (launchIntent != null) {
++                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
++                                | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
++                        mContext.startActivityAsUser(launchIntent, UserHandle.CURRENT);
++                    }
++                } catch (Exception e) {
++                    Slog.w(TAG, "Failed to launch side-key app: " + appPackage, e);
++                }
++            }
++            return;
++        }
++        if (event != null) {
++            performKeyAction(action, event, AssistUtils.INVOCATION_TYPE_ASSIST_BUTTON);
++        }
++    }
++
+     private void cycleRingerMode() {
+         final AudioManagerInternal audioManager = getAudioManagerInternal();
+         final int ringerMode;
+@@ -3095,6 +3206,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             return mAssistLongPressAction != Action.NOTHING;
+         }
+ 
++        @Override
++        public int getMaxMultiPressCount() {
++            return (mAssistDoubleTapAction != Action.NOTHING
++                    && (!keyguardOn() || isKeyguardAllowedAssistAction(mAssistDoubleTapAction)))
++                    ? 2 : 1;
++        }
++
+         @Override
+         public void onKeyGesture(@NonNull SingleKeyGestureEvent event) {
+             if (event.getAction() != ACTION_COMPLETE) {
+@@ -3102,7 +3220,11 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             }
+             switch (event.getType()) {
+                 case SINGLE_KEY_GESTURE_TYPE_PRESS:
+-                    assistPress();
++                    if (event.getPressCount() > 1) {
++                        assistDoubleTap();
++                    } else {
++                        assistPress();
++                    }
+                     break;
+                 case SINGLE_KEY_GESTURE_TYPE_LONG_PRESS:
+                     assistLongPress();
+@@ -3397,9 +3519,20 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+             mAssistPressAction = Action.fromSettings(resolver,
+                     LineageSettings.System.KEY_ASSIST_ACTION,
+                     mAssistPressAction);
++            mAssistDoubleTapAction = Action.fromSettings(resolver,
++                    LineageSettings.System.KEY_ASSIST_DOUBLE_TAP_ACTION,
++                    Action.NOTHING);
+             mAssistLongPressAction = Action.fromSettings(resolver,
+                     LineageSettings.System.KEY_ASSIST_LONG_PRESS_ACTION,
+                     mAssistLongPressAction);
++            mAssistAppPackage = LineageSettings.System.getStringForUser(resolver,
++                    LineageSettings.System.KEY_ASSIST_APP_PACKAGE, UserHandle.USER_CURRENT);
++            mAssistDoubleTapAppPackage = LineageSettings.System.getStringForUser(resolver,
++                    LineageSettings.System.KEY_ASSIST_DOUBLE_TAP_APP_PACKAGE,
++                    UserHandle.USER_CURRENT);
++            mAssistLongPressAppPackage = LineageSettings.System.getStringForUser(resolver,
++                    LineageSettings.System.KEY_ASSIST_LONG_PRESS_APP_PACKAGE,
++                    UserHandle.USER_CURRENT);
+         }
+         if (hasAppSwitch) {
+             mAppSwitchPressAction = Action.fromSettings(resolver,
+@@ -5575,6 +5708,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+ 
+                     if (!keyguardOn()) {
+                         if (mAssistPressAction == Action.APP_SWITCH
++                                || mAssistDoubleTapAction == Action.APP_SWITCH
+                                 || mAssistLongPressAction == Action.APP_SWITCH) {
+                             preloadRecentApps();
+                         }
+diff --git a/services/core/java/com/android/server/power/PowerManagerService.java b/services/core/java/com/android/server/power/PowerManagerService.java
+index 02ad3cd66..9f2d812d5 100644
+--- a/services/core/java/com/android/server/power/PowerManagerService.java
++++ b/services/core/java/com/android/server/power/PowerManagerService.java
+@@ -1827,7 +1827,7 @@ public final class PowerManagerService extends SystemService
+                 UserHandle.USER_CURRENT);
+         mButtonLightOnKeypressOnly = LineageSettings.System.getIntForUser(resolver,
+                 LineageSettings.System.BUTTON_BACKLIGHT_ONLY_WHEN_PRESSED,
+-                0, UserHandle.USER_CURRENT) == 1;
++                1, UserHandle.USER_CURRENT) == 1;
+         mKeyboardBrightness = LineageSettings.Secure.getFloatForUser(resolver,
+                 LineageSettings.Secure.KEYBOARD_BRIGHTNESS, mKeyboardBrightnessDefault,
+                 UserHandle.USER_CURRENT);
+@@ -2486,12 +2486,19 @@ public final class PowerManagerService extends SystemService
+                     return true;
+                 }
+             } else {
++                final boolean isButtonLightEvent = (event == PowerManager.USER_ACTIVITY_EVENT_BUTTON)
++                        && ((flags & PowerManager.USER_ACTIVITY_FLAG_NO_BUTTON_LIGHTS) == 0);
++                boolean buttonLightUpdated = false;
++                if (isButtonLightEvent
++                        && eventTime > powerGroup.getLastButtonActivityTimeLocked()) {
++                    powerGroup.setButtonPressedLocked(true);
++                    powerGroup.setLastButtonActivityTimeLocked(eventTime);
++                    mDirty |= DIRTY_USER_ACTIVITY;
++                    buttonLightUpdated = true;
++                }
+                 if (eventTime > powerGroup.getLastUserActivityTimeLocked()) {
+-                    powerGroup.setButtonPressedLocked(
+-                            event == PowerManager.USER_ACTIVITY_EVENT_BUTTON);
+-                    if (eventTime == powerGroup.getLastWakeTimeLocked() ||
+-                            (mButtonLightOnKeypressOnly && powerGroup.getButtonPressedLocked() &&
+-                            (flags & PowerManager.USER_ACTIVITY_FLAG_NO_BUTTON_LIGHTS) == 0)) {
++                    if (!mButtonLightOnKeypressOnly
++                            && eventTime == powerGroup.getLastWakeTimeLocked()) {
+                         powerGroup.setButtonPressedLocked(true);
+                         powerGroup.setLastButtonActivityTimeLocked(eventTime);
+                     }
+@@ -2502,6 +2509,12 @@ public final class PowerManagerService extends SystemService
+                     }
+                     return true;
+                 }
++                if (buttonLightUpdated) {
++                    if (event == PowerManager.USER_ACTIVITY_EVENT_BUTTON) {
++                        mDirty |= DIRTY_QUIESCENT;
++                    }
++                    return true;
++                }
+             }
+         } finally {
+             Trace.traceEnd(Trace.TRACE_TAG_POWER);
+@@ -3439,27 +3452,28 @@ public final class PowerManagerService extends SystemService
+                                     powerGroup.setLastButtonActivityTimeLocked(
+                                             lastUserActivityTime);
+                                 }
+-                                final long lastButtonActivityTimeout = mButtonTimeout +
++                                final long lastButtonActivityTime =
+                                         powerGroup.getLastButtonActivityTimeLocked();
+-
+-                                if (mButtonTimeout != 0 && now > lastButtonActivityTimeout) {
++                                final long lastButtonActivityTimeout =
++                                        lastButtonActivityTime + mButtonTimeout;
++                                final boolean hasActiveButtonWindow = lastButtonActivityTime > 0
++                                        && lastButtonActivityTime >= powerGroup.getLastWakeTimeLocked()
++                                        && (mButtonTimeout == 0 || now < lastButtonActivityTimeout);
++
++                                if (!hasActiveButtonWindow
++                                        || buttonBrightness == BRIGHTNESS_OFF_FLOAT
++                                        || mProximityPositive) {
+                                     mButtonsLight.setBrightness(BRIGHTNESS_OFF_FLOAT);
+                                     powerGroup.setButtonOnLocked(false);
+-                                } else {
+-                                    if (!mProximityPositive && (!mButtonLightOnKeypressOnly ||
+-                                            powerGroup.getButtonPressedLocked())) {
+-                                        mButtonsLight.setBrightness(buttonBrightness);
+-                                        powerGroup.setButtonPressedLocked(false);
+-                                        if (buttonBrightness != BRIGHTNESS_OFF_FLOAT &&
+-                                                mButtonTimeout != 0) {
+-                                            powerGroup.setButtonOnLocked(true);
+-                                            if (now + mButtonTimeout < nextTimeout) {
+-                                                groupNextTimeout = now + mButtonTimeout;
+-                                            }
+-                                        }
+-                                    } else if (mButtonLightOnKeypressOnly &&
+-                                            lastButtonActivityTimeout < nextTimeout &&
+-                                            powerGroup.getButtonOnLocked()) {
++                                    powerGroup.setButtonPressedLocked(false);
++                                } else if (!mButtonLightOnKeypressOnly
++                                        || powerGroup.getButtonPressedLocked()
++                                        || powerGroup.getButtonOnLocked()) {
++                                    mButtonsLight.setBrightness(buttonBrightness);
++                                    powerGroup.setButtonPressedLocked(false);
++                                    powerGroup.setButtonOnLocked(true);
++                                    if (mButtonTimeout != 0
++                                            && lastButtonActivityTimeout < groupNextTimeout) {
+                                         groupNextTimeout = lastButtonActivityTimeout;
+                                     }
+                                 }
+@@ -3552,11 +3566,21 @@ public final class PowerManagerService extends SystemService
+ 
+                 hasUserActivitySummary |= groupUserActivitySummary != 0;
+ 
++                if (wakefulness != WAKEFULNESS_AWAKE && mButtonsLight != null) {
++                    mButtonsLight.setBrightness(BRIGHTNESS_OFF_FLOAT);
++                    powerGroup.setButtonOnLocked(false);
++                    powerGroup.setButtonPressedLocked(false);
++                }
++
+                 if (nextTimeout == -1) {
+                     nextTimeout = groupNextTimeout;
+                 } else if (groupNextTimeout != -1) {
+                     nextTimeout = Math.min(nextTimeout, groupNextTimeout);
+                 }
++            } else if (mButtonsLight != null) {
++                mButtonsLight.setBrightness(BRIGHTNESS_OFF_FLOAT);
++                powerGroup.setButtonOnLocked(false);
++                powerGroup.setButtonPressedLocked(false);
+             }
+ 
+             powerGroup.setUserActivitySummaryLocked(groupUserActivitySummary);
+diff --git a/services/core/java/com/android/server/wm/ActivityRecord.java b/services/core/java/com/android/server/wm/ActivityRecord.java
+index 85e6a3573..38561d2c9 100644
+--- a/services/core/java/com/android/server/wm/ActivityRecord.java
++++ b/services/core/java/com/android/server/wm/ActivityRecord.java
+@@ -7614,6 +7614,20 @@ final class ActivityRecord extends WindowToken {
+         return mAppCompatController.getSizeCompatModePolicy().shouldCreateAppCompatDisplayInsets();
+     }
+ 
++    /**
++     * Q100: the native 720x672 panel is near-square. While the display ignores app orientation
++     * requests and no forced display size (9:16 mode) is active, apps always fill the whole panel:
++     * no fixed-orientation letterbox, no size compat bounds and no aspect ratio pillarbox.
++     */
++    boolean isQ100NativePanelFill() {
++        final DisplayContent dc = mDisplayContent != null
++                ? mDisplayContent : mRootWindowContainer.getDefaultDisplay();
++        return dc != null
++                && dc.getIgnoreOrientationRequest()
++                && dc.mBaseDisplayWidth == dc.mInitialDisplayWidth
++                && dc.mBaseDisplayHeight == dc.mInitialDisplayHeight;
++    }
++
+     @Override
+     boolean hasSizeCompatBounds() {
+         return mAppCompatController.getSizeCompatModePolicy().hasSizeCompatBounds();
+@@ -7719,6 +7733,10 @@ final class ActivityRecord extends WindowToken {
+         // are already calculated in resolveFixedOrientationConfiguration.
+         // Don't apply aspect ratio if app is overridden to fullscreen by device user/manufacturer.
+         aspectRatioPolicy.resolveAspectRatioRestrictionIfNeeded(newParentConfiguration);
++        if (scmPolicy.hasAppCompatDisplayInsetsWithoutInheritance() && isQ100NativePanelFill()) {
++            // Q100: drop size compat captured while the 9:16 forced display size was active.
++            scmPolicy.clearSizeCompatModeAttributes();
++        }
+         final AppCompatDisplayInsets appCompatDisplayInsets = getAppCompatDisplayInsets();
+         if (appCompatDisplayInsets != null) {
+             scmPolicy.resolveSizeCompatModeConfiguration(newParentConfiguration,
+@@ -8133,6 +8151,9 @@ final class ActivityRecord extends WindowToken {
+      * in this method.
+      */
+     private void resolveFixedOrientationConfiguration(@NonNull Configuration newParentConfig) {
++        if (isQ100NativePanelFill()) {
++            return;
++        }
+         final ConfigOverrideHint overrideHint =
+                 mAppCompatController.getSandboxingPolicy().getResolveConfigHint();
+         final Rect parentBounds = overrideHint.getParentBoundsOverride();
+diff --git a/services/core/java/com/android/server/wm/AppCompatAspectRatioPolicy.java b/services/core/java/com/android/server/wm/AppCompatAspectRatioPolicy.java
+index 98d18aec7..9fdd7a79c 100644
+--- a/services/core/java/com/android/server/wm/AppCompatAspectRatioPolicy.java
++++ b/services/core/java/com/android/server/wm/AppCompatAspectRatioPolicy.java
+@@ -279,6 +279,9 @@ class AppCompatAspectRatioPolicy {
+      */
+     private boolean applyAspectRatio(Rect outBounds, Rect containingAppBounds,
+             Rect containingBounds, float desiredAspectRatio) {
++        if (mActivityRecord.isQ100NativePanelFill()) {
++            return false;
++        }
+         final float maxAspectRatio = getMaxAspectRatio();
+         final Task rootTask = mActivityRecord.getRootTask();
+         final Task task = mActivityRecord.getTask();
+diff --git a/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java b/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java
+index 57bbd832f..e47ec6031 100644
+--- a/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java
++++ b/services/core/java/com/android/server/wm/AppCompatSizeCompatModePolicy.java
+@@ -461,6 +461,9 @@ class AppCompatSizeCompatModePolicy {
+      *         aspect ratio.
+      */
+     boolean shouldCreateAppCompatDisplayInsets() {
++        if (mActivityRecord.isQ100NativePanelFill()) {
++            return false;
++        }
+         if (mActivityRecord.mAppCompatController.getAspectRatioOverrides()
+                 .hasFullscreenOverride()) {
+             // If the user has forced the applications aspect ratio to be fullscreen, don't use size
+diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/services/core/java/com/android/server/wm/DisplayContent.java
+index c55085d3e..e9f4b67fc 100644
+--- a/services/core/java/com/android/server/wm/DisplayContent.java
++++ b/services/core/java/com/android/server/wm/DisplayContent.java
+@@ -2873,7 +2873,10 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+         outConfig.screenHeightDp = (int) (dh / density + 0.5f);
+         outConfig.compatScreenWidthDp = (int) (outConfig.screenWidthDp / mCompatibleScreenScale);
+         outConfig.compatScreenHeightDp = (int) (outConfig.screenHeightDp / mCompatibleScreenScale);
+-        outConfig.orientation = (outConfig.screenWidthDp <= outConfig.screenHeightDp)
++        final boolean nativeWidePortrait = mBaseDisplayWidth > mBaseDisplayHeight;
++        outConfig.orientation = (nativeWidePortrait
++                ? (outConfig.screenWidthDp >= outConfig.screenHeightDp)
++                : (outConfig.screenWidthDp <= outConfig.screenHeightDp))
+                 ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE;
+         outConfig.screenLayout = computeScreenLayout(
+                 Configuration.resetScreenLayout(outConfig.screenLayout),
+@@ -3110,7 +3113,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+      */
+     int getPreferredOptionsPanelGravity() {
+         final int rotation = getRotation();
+-        if (mInitialDisplayWidth < mInitialDisplayHeight) {
++        if (mInitialDisplayWidth >= mInitialDisplayHeight) {
+             // On devices with a natural orientation of portrait.
+             switch (rotation) {
+                 default:
+@@ -5680,8 +5683,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
+ 
+     /** @return the orientation of the display when it's rotation is ROTATION_0. */
+     int getNaturalOrientation() {
+-        return mBaseDisplayWidth <= mBaseDisplayHeight
+-                ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE;
++        return ORIENTATION_PORTRAIT;
+     }
+ 
+     void performLayout(boolean initial, boolean updateInputWindows) {
+diff --git a/services/core/java/com/android/server/wm/DisplayPolicy.java b/services/core/java/com/android/server/wm/DisplayPolicy.java
+index bd981c8d9..273880cee 100644
+--- a/services/core/java/com/android/server/wm/DisplayPolicy.java
++++ b/services/core/java/com/android/server/wm/DisplayPolicy.java
+@@ -274,6 +274,8 @@ public class DisplayPolicy {
+ 
+     private volatile boolean mHasStatusBar;
+     private volatile boolean mHasNavigationBar;
++    private volatile boolean mHideNavbar;
++    private final android.database.ContentObserver mHideNavbarObserver;
+     // Can the navigation bar ever move to the side?
+     private volatile boolean mNavigationBarCanMove;
+     private volatile boolean mNavigationBarAlwaysShowOnSideGesture;
+@@ -736,6 +738,38 @@ public class DisplayPolicy {
+         mForceShowNavBarSettingsObserver.setOnChangeRunnable(this::updateForceShowNavBarSettings);
+         mForceShowNavigationBarEnabled = mForceShowNavBarSettingsObserver.isEnabled();
+         mHandler.post(mForceShowNavBarSettingsObserver::register);
++
++        mHideNavbar = android.provider.Settings.Secure.getIntForUser(
++                mContext.getContentResolver(), "q100_hide_navbar", 0,
++                UserHandle.USER_CURRENT) == 1;
++        mHideNavbarObserver = new android.database.ContentObserver(mHandler) {
++            @Override
++            public void onChange(boolean selfChange) {
++                updateHideNavbarSetting();
++            }
++        };
++        mHandler.post(() -> mContext.getContentResolver().registerContentObserver(
++                android.provider.Settings.Secure.getUriFor("q100_hide_navbar"),
++                false, mHideNavbarObserver, UserHandle.USER_ALL));
++    }
++
++    private void updateHideNavbarSetting() {
++        final boolean hideNavbar = android.provider.Settings.Secure.getIntForUser(
++                mContext.getContentResolver(), "q100_hide_navbar", 0,
++                UserHandle.USER_CURRENT) == 1;
++        if (mHideNavbar != hideNavbar) {
++            mHideNavbar = hideNavbar;
++            synchronized (mLock) {
++                onConfigurationChanged();
++                if (com.android.window.flags.Flags.enableTransientGestureInSystemUi()) {
++                    StatusBarManagerInternal statusBar = getStatusBarManagerInternal();
++                    if (statusBar != null) statusBar.onConfigurationChanged();
++                } else if (mSystemGestures != null) {
++                    mSystemGestures.onConfigurationChanged();
++                }
++                mDisplayContent.reconfigureDisplayLocked();
++            }
++        }
+     }
+ 
+     private void updateForceShowNavBarSettings() {
+@@ -803,7 +837,7 @@ public class DisplayPolicy {
+     }
+ 
+     public boolean hasNavigationBar() {
+-        return mHasNavigationBar;
++        return !mHideNavbar && mHasNavigationBar;
+     }
+ 
+     void updateHasNavigationBarIfNeeded() {
+@@ -823,7 +857,7 @@ public class DisplayPolicy {
+     }
+ 
+     boolean hasSideGestures() {
+-        return mHasNavigationBar && (mLeftGestureInset > 0 || mRightGestureInset > 0);
++        return hasNavigationBar() && (mLeftGestureInset > 0 || mRightGestureInset > 0);
+     }
+ 
+     public boolean navigationBarCanMove() {
+@@ -3424,6 +3458,8 @@ public class DisplayPolicy {
+         mDisplayContent.mTransitionController.unregisterLegacyListener(mAppTransitionListener);
+         mHandler.post(mGestureNavigationSettingsObserver::unregister);
+         mHandler.post(mForceShowNavBarSettingsObserver::unregister);
++        mHandler.post(() -> mContext.getContentResolver()
++                .unregisterContentObserver(mHideNavbarObserver));
+         if (mService.mPointerLocationEnabled) {
+             setPointerLocationEnabled(false);
+         }
+diff --git a/services/core/java/com/android/server/wm/DisplayRotation.java b/services/core/java/com/android/server/wm/DisplayRotation.java
+index 50e28d52f..7f4afdd6f 100644
+--- a/services/core/java/com/android/server/wm/DisplayRotation.java
++++ b/services/core/java/com/android/server/wm/DisplayRotation.java
+@@ -398,7 +398,8 @@ public class DisplayRotation {
+ 
+     void configure(int width, int height) {
+         final Resources res = mContext.getResources();
+-        if (width > height) {
++        // Q100: ROTATION_0 is always portrait in both native 720x672 and 9:16 720x1280 modes.
++        if (false) {
+             mLandscapeRotation = Surface.ROTATION_0;
+             mSeascapeRotation = Surface.ROTATION_180;
+             if (res.getBoolean(R.bool.config_reverseDefaultRotation)) {
+diff --git a/services/core/jni/com_android_server_input_InputManagerService.cpp b/services/core/jni/com_android_server_input_InputManagerService.cpp
+index 79fccc78f..2846e6d59 100644
+--- a/services/core/jni/com_android_server_input_InputManagerService.cpp
++++ b/services/core/jni/com_android_server_input_InputManagerService.cpp
+@@ -395,6 +395,7 @@ public:
+     void setShowTouchesEnabled(bool enabled);
+     void setForceShowTouchesOnDisplay(ui::LogicalDisplayId displayId, bool enabled);
+     void setVolumeKeysRotation(int mode);
++    void setQ100PadConfig(int32_t mode, int32_t imeMode, int32_t cooldownMs);
+     void setNonInteractiveDisplays(const std::set<ui::LogicalDisplayId>& displayIds);
+     void reloadCalibration();
+     void reloadPointerIcons();
+@@ -538,6 +539,11 @@ private:
+         // Volume keys rotation mode (0 - off, 1 - phone, 2 - tablet)
+         int32_t volumeKeysRotationMode{0};
+ 
++        // Q100 keypad touch settings
++        int32_t q100PadMode{0};
++        int32_t q100PadImeMode{0};
++        int32_t q100PadCooldownMs{500};
++
+         // Sprite controller singleton, created on first use.
+         std::shared_ptr<SpriteController> spriteController{};
+ 
+@@ -928,6 +934,10 @@ void NativeInputManager::getReaderConfiguration(InputReaderConfiguration* outCon
+         outConfig->pointerGesturesEnabled = mLocked.pointerGesturesEnabled;
+ 
+         outConfig->volumeKeysRotationMode = mLocked.volumeKeysRotationMode;
++        outConfig->q100PadMode = mLocked.q100PadMode;
++        outConfig->q100PadImeMode = mLocked.q100PadImeMode;
++        outConfig->q100PadCooldownMs = mLocked.q100PadCooldownMs;
++        outConfig->q100ImeActive = mLocked.isInputMethodConnectionActive;
+ 
+         outConfig->pointerCaptureRequest = mLocked.pointerCaptureRequest;
+ 
+@@ -1873,6 +1883,24 @@ void NativeInputManager::setVolumeKeysRotation(int mode) {
+             InputReaderConfiguration::Change::VOLUME_KEYS_ROTATION);
+ }
+ 
++void NativeInputManager::setQ100PadConfig(int32_t mode, int32_t imeMode, int32_t cooldownMs) {
++    { // acquire lock
++        std::scoped_lock _l(mLock);
++
++        if (mLocked.q100PadMode == mode && mLocked.q100PadImeMode == imeMode &&
++            mLocked.q100PadCooldownMs == cooldownMs) {
++            return;
++        }
++
++        mLocked.q100PadMode = mode;
++        mLocked.q100PadImeMode = imeMode;
++        mLocked.q100PadCooldownMs = cooldownMs;
++    } // release lock
++
++    mInputManager->getReader().requestRefreshConfiguration(
++            InputReaderConfiguration::Change::Q100_PAD_CONFIG);
++}
++
+ void NativeInputManager::setNonInteractiveDisplays(
+         const std::set<ui::LogicalDisplayId>& displayIds) {
+     std::scoped_lock _l(mLock);
+@@ -2348,12 +2376,18 @@ void NativeInputManager::setStylusPointerIconEnabled(bool enabled) {
+ }
+ 
+ void NativeInputManager::setInputMethodConnectionIsActive(bool isActive) {
++    bool changed = false;
+     { // acquire lock
+         std::scoped_lock _l(mLock);
++        changed = (mLocked.isInputMethodConnectionActive != isActive);
+         mLocked.isInputMethodConnectionActive = isActive;
+     } // release lock
+ 
+     mInputManager->getDispatcher().setInputMethodConnectionIsActive(isActive);
++    if (changed) {
++        mInputManager->getReader().requestRefreshConfiguration(
++                InputReaderConfiguration::Change::Q100_PAD_CONFIG);
++    }
+ }
+ 
+ void NativeInputManager::setKeyRemapping(const std::unordered_map<int32_t, int32_t>& keyRemapping) {
+@@ -2997,6 +3031,13 @@ static void nativeSetVolumeKeysRotation(JNIEnv* env, jobject nativeImplObj, int
+     im->setVolumeKeysRotation(mode);
+ }
+ 
++static void nativeSetQ100PadConfig(JNIEnv* env, jobject nativeImplObj, jint mode,
++                                   jint imeMode, jint cooldownMs) {
++    NativeInputManager* im = getNativeInputManager(env, nativeImplObj);
++
++    im->setQ100PadConfig(mode, imeMode, cooldownMs);
++}
++
+ static void nativeSetNonInteractiveDisplays(JNIEnv* env, jobject nativeImplObj,
+                                             jintArray displayIds) {
+     NativeInputManager* im = getNativeInputManager(env, nativeImplObj);
+@@ -3744,6 +3785,7 @@ static const JNINativeMethod gInputManagerMethods[] = {
+         {"setShowTouchesEnabled", "(Z)V", (void*)nativeSetShowTouchesEnabled},
+         {"setForceShowTouchesOnDisplay", "(IZ)V", (void*)nativeSetForceShowTouchesOnDisplay},
+         {"setVolumeKeysRotation", "(I)V", (void*)nativeSetVolumeKeysRotation},
++        {"setQ100PadConfig", "(III)V", (void*)nativeSetQ100PadConfig},
+         {"setNonInteractiveDisplays", "([I)V", (void*)nativeSetNonInteractiveDisplays},
+         {"reloadCalibration", "()V", (void*)nativeReloadCalibration},
+         {"vibrate", "(I[J[III)V", (void*)nativeVibrate},
+diff --git a/services/core/jni/com_android_server_power_PowerManagerService.cpp b/services/core/jni/com_android_server_power_PowerManagerService.cpp
+index f6b339ffe..cfccb08a6 100644
+--- a/services/core/jni/com_android_server_power_PowerManagerService.cpp
++++ b/services/core/jni/com_android_server_power_PowerManagerService.cpp
+@@ -112,7 +112,8 @@ void android_server_PowerManagerService_userActivity(nsecs_t eventTime, int32_t
+         JNIEnv* env = AndroidRuntime::getJNIEnv();
+ 
+         int flags = 0;
+-        if (keyCode == AKEYCODE_VOLUME_UP || keyCode == AKEYCODE_VOLUME_DOWN) {
++        if (keyCode == AKEYCODE_VOLUME_UP || keyCode == AKEYCODE_VOLUME_DOWN
++                || keyCode == AKEYCODE_POWER || keyCode == AKEYCODE_ASSIST) {
+             flags |= USER_ACTIVITY_FLAG_NO_BUTTON_LIGHTS;
+         }
+ 

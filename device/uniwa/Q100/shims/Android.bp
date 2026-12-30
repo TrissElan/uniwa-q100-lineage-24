@@ -1,0 +1,7 @@
+cc_library_shared {
+    name: "libkeymint_shim",
+    srcs: ["libkeymint_shim.cpp"],
+    shared_libs: ["libkeymaster_portable"],
+    vendor: true,
+    compile_multilib: "64",
+}

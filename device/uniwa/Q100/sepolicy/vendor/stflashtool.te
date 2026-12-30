@@ -1,0 +1,3 @@
+# Allow STFlashTool to search SoC info; nfc_prop is system-internal (neverallow for vendor domains)
+allow stflashtool sysfs_soc:dir search;
+dontaudit stflashtool nfc_prop:file r_file_perms;

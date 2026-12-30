@@ -1,0 +1,2 @@
+# Allow TrustKernel KeyMint HAL to access legacy /dev/tkcoredrv (tkcore_admin_device)
+allow hal_keymint_default tkcore_admin_device:chr_file rw_file_perms;

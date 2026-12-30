@@ -1,0 +1,4 @@
+# UNIWA Q100 physical side/power/volume keys (mtk-kpd)
+key 114   VOLUME_DOWN
+key 115   VOLUME_UP
+key 116   POWER

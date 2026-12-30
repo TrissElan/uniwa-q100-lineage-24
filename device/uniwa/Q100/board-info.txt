@@ -1,0 +1,1 @@
+require board=g2621tmc_v1_ga_ld_q100_t

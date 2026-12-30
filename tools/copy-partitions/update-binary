@@ -1,0 +1,158 @@
+#!/system/bin/sh
+# UNIWA Q100 A->B Slot Partition Copier (Firmware & Boot Slot Mirror)
+# Handles MTK GPT cases where _b partition (e.g. tee_b) is larger than _a (tee_a)
+# by comparing/verifying the exact byte length of _a.
+
+OUTFD="$2"
+export PATH="/system/bin:/sbin:$PATH"
+
+ui_print() {
+    printf 'ui_print %s\nui_print\n' "$1" >> "/proc/self/fd/$OUTFD"
+    printf 'log %s\n' "$1" >> "/proc/self/fd/$OUTFD"
+}
+
+abort() {
+    ui_print "ERROR: $1"
+    exit 1
+}
+
+size_blk() {
+    local sz
+    sz="$(dd if="$1" bs=1048576 2>/dev/null | wc -c)" || return 1
+    set -- $sz
+    echo "$1"
+}
+
+hash_blk_n() {
+    local cnt out
+    cnt=$(($2 / 4096))
+    out="$(dd if="$1" bs=4096 count="$cnt" 2>/dev/null | sha256sum 2>/dev/null)" || return 1
+    set -- $out
+    echo "$1"
+}
+
+ui_print "=== UNIWA Q100 A -> B Copy Partitions ==="
+
+SLOT="$(getprop ro.boot.slot_suffix 2>/dev/null || true)"
+if [ -z "$SLOT" ]; then
+    SLOT="$(tr ' ' '\n' < /proc/cmdline | grep '^androidboot.slot_suffix=' | head -n 1 | cut -d '=' -f 2)"
+fi
+ui_print "Active slot: ${SLOT:-unknown}"
+
+if [ "$SLOT" != "_a" ]; then
+    abort "Active slot is '${SLOT:-unknown}', not '_a'."
+fi
+
+BYNAME="/dev/block/by-name"
+[ -d "$BYNAME" ] || abort "$BYNAME not found"
+
+COPIED=0
+SAME=0
+WARN=0
+TOTAL=0
+FAILED_CORE=""
+
+for SRC_LINK in "$BYNAME"/*_a; do
+    [ -e "$SRC_LINK" ] || continue
+    BASE="$(basename "$SRC_LINK")"
+    PART="${BASE%_a}"
+    DST_LINK="${BYNAME}/${PART}_b"
+    [ -e "$DST_LINK" ] || continue
+
+    case "$PART" in
+        system|system_ext|vendor|product|odm|vendor_dlkm|odm_dlkm|super|userdata|metadata|cache|preloader|preloader_raw|init_boot)
+            continue
+            ;;
+    esac
+
+    SRC_REAL="$(readlink -f "$SRC_LINK" 2>/dev/null || true)"
+    DST_REAL="$(readlink -f "$DST_LINK" 2>/dev/null || true)"
+
+    case "$SRC_REAL" in
+        /dev/block/sd[a-z][0-9]*|/dev/block/mmcblk[0-9]p[0-9]*)
+            ;;
+        *)
+            continue
+            ;;
+    esac
+    case "$DST_REAL" in
+        /dev/block/sd[a-z][0-9]*|/dev/block/mmcblk[0-9]p[0-9]*)
+            ;;
+        *)
+            continue
+            ;;
+    esac
+
+    TOTAL=$((TOTAL + 1))
+
+    SRC_SZ="$(size_blk "$SRC_REAL" || echo 0)"
+    DST_SZ="$(size_blk "$DST_REAL" || echo 0)"
+    if [ "$SRC_SZ" -le 0 ] || [ "$DST_SZ" -lt "$SRC_SZ" ]; then
+        ui_print "  [WARN] ${PART} size invalid (${SRC_SZ} > ${DST_SZ})"
+        WARN=$((WARN + 1))
+        case "$PART" in
+            lk|tee|scp|sspm|dpm|mcupm|gz|spmfw|md1img|boot|vendor_boot|dtbo|vbmeta|vbmeta_system|vbmeta_vendor)
+                FAILED_CORE="${FAILED_CORE} ${PART}"
+                ;;
+        esac
+        continue
+    fi
+
+    SRC_SHA="$(hash_blk_n "$SRC_REAL" "$SRC_SZ" || true)"
+    DST_SHA="$(hash_blk_n "$DST_REAL" "$SRC_SZ" || true)"
+    if [ -z "$SRC_SHA" ] || [ -z "$DST_SHA" ]; then
+        ui_print "  [WARN] ${PART} hash fail"
+        WARN=$((WARN + 1))
+        case "$PART" in
+            lk|tee|scp|sspm|dpm|mcupm|gz|spmfw|md1img|boot|vendor_boot|dtbo|vbmeta|vbmeta_system|vbmeta_vendor)
+                FAILED_CORE="${FAILED_CORE} ${PART}"
+                ;;
+        esac
+        continue
+    fi
+
+    if [ "$SRC_SHA" = "$DST_SHA" ]; then
+        ui_print "  [SAME] ${PART} (${SRC_SZ}/${DST_SZ})"
+        SAME=$((SAME + 1))
+        continue
+    fi
+
+    ui_print "  [COPY] ${PART} (${SRC_SZ}/${DST_SZ})..."
+    DD_ERR="$(dd if="$SRC_REAL" of="$DST_REAL" bs=4096 count=$((SRC_SZ / 4096)) 2>&1)"
+    DD_RC=$?
+    sync
+    if [ "$DD_RC" -ne 0 ]; then
+        ui_print "  [FAIL] ${PART} dd rc=${DD_RC}"
+        WARN=$((WARN + 1))
+        case "$PART" in
+            lk|tee|scp|sspm|dpm|mcupm|gz|spmfw|md1img|boot|vendor_boot|dtbo|vbmeta|vbmeta_system|vbmeta_vendor)
+                FAILED_CORE="${FAILED_CORE} ${PART}"
+                ;;
+        esac
+        continue
+    fi
+
+    NEW_SHA="$(hash_blk_n "$DST_REAL" "$SRC_SZ" || true)"
+    if [ "$SRC_SHA" != "$NEW_SHA" ]; then
+        ui_print "  [FAIL] ${PART} verify mismatch (${SRC_SZ}/${DST_SZ})"
+        WARN=$((WARN + 1))
+        case "$PART" in
+            lk|tee|scp|sspm|dpm|mcupm|gz|spmfw|md1img|boot|vendor_boot|dtbo|vbmeta|vbmeta_system|vbmeta_vendor)
+                FAILED_CORE="${FAILED_CORE} ${PART}"
+                ;;
+        esac
+        continue
+    fi
+
+    ui_print "  [ OK ] ${PART} (${SRC_SZ}/${DST_SZ})"
+    COPIED=$((COPIED + 1))
+done
+
+sync
+ui_print "----------------------------------------"
+ui_print "Result: Total=${TOTAL} Copied=${COPIED} Same=${SAME} Warn=${WARN}"
+if [ -n "$FAILED_CORE" ]; then
+    abort "Core failed:${FAILED_CORE}"
+fi
+ui_print "SUCCESS! Reboot to recovery before OTA."
+exit 0
