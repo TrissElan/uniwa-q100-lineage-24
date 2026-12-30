@@ -41,7 +41,6 @@ Built on top of upstream `device/xelex/mt6789-common` (unmodified) and `kernel/x
    ```bash
    sha256sum -c SHA256SUMS.txt
    ```
-   *(Optional full fastboot image package)* Download both `lineage-24.0-*-UNOFFICIAL-Q100-img-signed.7z.001` and `.7z.002` into the same directory and extract `.7z.001` with 7-Zip (`7z x lineage-24.0-*-UNOFFICIAL-Q100-img-signed.7z.001`) to obtain `lineage-24.0-*-UNOFFICIAL-Q100-img-signed.zip`.
 2. Flash initial boot/recovery partitions to active Slot A in bootloader (`fastboot`) mode and reboot to recovery:
    ```bash
    fastboot flash boot boot.img
