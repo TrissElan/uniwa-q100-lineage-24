@@ -333,7 +333,7 @@ index 9d512f97d..0ad4d0e5b 100644
      private final float mVerticalFlingThresholdPx;
      private final float mHorizontalFlingThresholdPx;
 diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java b/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
-index 3cb8771cf..a41209399 100644
+index 3cb8771cf..86a6b188b 100644
 --- a/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
 +++ b/packages/SystemUI/src/com/android/systemui/navigationbar/NavigationBarControllerImpl.java
 @@ -163,6 +163,27 @@ public class NavigationBarControllerImpl implements
@@ -364,6 +364,46 @@ index 3cb8771cf..a41209399 100644
          dumpManager.registerDumpable(this);
      }
  
+@@ -229,8 +250,19 @@ public class NavigationBarControllerImpl implements
+      * Returns the cached value from {@link #mHasNavBarOrTaskbar} if it exists, otherwise calls
+      * {@link #updateHasNavBarForDisplay(int)} to update the cache and returns that value.
+      */
++    private boolean isQ100HideNavbar(int displayId) {
++        return displayId == mDisplayTracker.getDefaultDisplayId()
++                && android.provider.Settings.Secure.getIntForUser(
++                        mContext.getContentResolver(), "q100_hide_navbar", 0,
++                        android.os.UserHandle.USER_CURRENT) == 1;
++    }
++
+     @Override
+     public boolean canCreateNavBarOrTaskBar(int displayId) {
++        if (isQ100HideNavbar(displayId)) {
++            mHasNavBarOrTaskbar.put(displayId, false);
++            return false;
++        }
+         if (mHasNavBarOrTaskbar.indexOfKey(displayId) > -1) {
+             return mHasNavBarOrTaskbar.get(displayId);
+         }
+@@ -243,10 +275,19 @@ public class NavigationBarControllerImpl implements
+      * {@link IWindowManager#hasNavigationBar(int)}.
+      */
+     private boolean updateHasNavBarForDisplay(int displayId) {
++        if (isQ100HideNavbar(displayId)) {
++            mHasNavBarOrTaskbar.put(displayId, false);
++            return false;
++        }
+         final IWindowManager wms = WindowManagerGlobal.getWindowManagerService();
+ 
+         try {
+             boolean hasNavigationBarOrTaskbar = wms.hasNavigationBar(displayId);
++            if (!hasNavigationBarOrTaskbar
++                    && displayId == mDisplayTracker.getDefaultDisplayId()) {
++                hasNavigationBarOrTaskbar = mContext.getResources().getBoolean(
++                        R.bool.config_showNavigationBar);
++            }
+             mHasNavBarOrTaskbar.put(displayId, hasNavigationBarOrTaskbar);
+             return hasNavigationBarOrTaskbar;
+         } catch (RemoteException e) {
 diff --git a/services/core/java/com/android/server/display/HighBrightnessModeController.java b/services/core/java/com/android/server/display/HighBrightnessModeController.java
 index c742640be..efd13ad8c 100644
 --- a/services/core/java/com/android/server/display/HighBrightnessModeController.java
@@ -1002,7 +1042,7 @@ index c55085d3e..e9f4b67fc 100644
  
      void performLayout(boolean initial, boolean updateInputWindows) {
 diff --git a/services/core/java/com/android/server/wm/DisplayPolicy.java b/services/core/java/com/android/server/wm/DisplayPolicy.java
-index bd981c8d9..273880cee 100644
+index bd981c8d9..4c78847ba 100644
 --- a/services/core/java/com/android/server/wm/DisplayPolicy.java
 +++ b/services/core/java/com/android/server/wm/DisplayPolicy.java
 @@ -274,6 +274,8 @@ public class DisplayPolicy {
@@ -1071,7 +1111,50 @@ index bd981c8d9..273880cee 100644
      }
  
      public boolean navigationBarCanMove() {
-@@ -3424,6 +3458,8 @@ public class DisplayPolicy {
+@@ -1278,6 +1312,14 @@ public class DisplayPolicy {
+                 mInsetsSourceWindowsExceptIme.add(win);
+             }
+         }
++        if (attrs.type == TYPE_NAVIGATION_BAR) {
++            mHandler.post(() -> {
++                synchronized (mLock) {
++                    mDecorInsets.invalidate();
++                    mDisplayContent.reconfigureDisplayLocked();
++                }
++            });
++        }
+     }
+ 
+     @NonNull
+@@ -1370,9 +1412,10 @@ public class DisplayPolicy {
+      * @param win The window being removed.
+      */
+     void removeWindowLw(WindowState win) {
++        final boolean removedNavBar = (mNavigationBar == win);
+         if (mStatusBar == win) {
+             mStatusBar = null;
+-        } else if (mNavigationBar == win) {
++        } else if (removedNavBar) {
+             mNavigationBar = null;
+         } else if (mNotificationShade == win) {
+             mNotificationShade = null;
+@@ -1395,6 +1438,15 @@ public class DisplayPolicy {
+         if ((win.mAttrs.privateFlags & PRIVATE_FLAG_IMMERSIVE_CONFIRMATION_WINDOW) != 0) {
+             mImmersiveConfirmationWindowExists = false;
+         }
++        if (removedNavBar) {
++            mDecorInsets.invalidate();
++            mHandler.post(() -> {
++                synchronized (mLock) {
++                    mDecorInsets.invalidate();
++                    mDisplayContent.reconfigureDisplayLocked();
++                }
++            });
++        }
+     }
+ 
+     WindowState getStatusBar() {
+@@ -3424,6 +3476,8 @@ public class DisplayPolicy {
          mDisplayContent.mTransitionController.unregisterLegacyListener(mAppTransitionListener);
          mHandler.post(mGestureNavigationSettingsObserver::unregister);
          mHandler.post(mForceShowNavBarSettingsObserver::unregister);

@@ -41,7 +41,7 @@ index 7c4b176..931f587 100644
                  context.getText(R.string.edge_to_edge_navigation_title)
              context.is2ButtonNavigationEnabled() ->
 diff --git a/src/com/android/settings/gestures/SystemNavigationGestureSettings.java b/src/com/android/settings/gestures/SystemNavigationGestureSettings.java
-index 5c542b6..dff9a80 100644
+index 5c542b6..6af3d1a 100644
 --- a/src/com/android/settings/gestures/SystemNavigationGestureSettings.java
 +++ b/src/com/android/settings/gestures/SystemNavigationGestureSettings.java
 @@ -70,6 +70,8 @@ public class SystemNavigationGestureSettings extends RadioButtonPickerFragment i
@@ -70,9 +70,9 @@ index 5c542b6..dff9a80 100644
      protected boolean setDefaultKey(String key) {
 -        setCurrentSystemNavigationMode(mOverlayManager, key);
 +        if (KEY_SYSTEM_NAV_HIDDEN.equals(key)) {
-+            setCurrentSystemNavigationMode(mOverlayManager, KEY_SYSTEM_NAV_3BUTTONS);
 +            Settings.Secure.putInt(getContext().getContentResolver(),
 +                    SystemNavigationPreferenceController.SETTING_Q100_HIDE_NAVBAR, 1);
++            setCurrentSystemNavigationMode(mOverlayManager, KEY_SYSTEM_NAV_3BUTTONS);
 +        } else {
 +            Settings.Secure.putInt(getContext().getContentResolver(),
 +                    SystemNavigationPreferenceController.SETTING_Q100_HIDE_NAVBAR, 0);

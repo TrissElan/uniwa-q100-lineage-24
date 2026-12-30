@@ -315,6 +315,7 @@ int mtk_leds_set_brightness_direct(const char *name, int level)
 {
 	struct mt_led_data *led_dat;
 	int index;
+	int trans_level;
 
 	if (!leds_info)
 		return -ENODEV;
@@ -325,7 +326,27 @@ int mtk_leds_set_brightness_direct(const char *name, int level)
 
 	led_dat = container_of(leds_info->leds[index],
 		struct mt_led_data, desp);
-	led_set_brightness_sync(&led_dat->conf.cdev, level);
+
+	if (level < 0)
+		level = 0;
+	if (level > (int)led_dat->conf.cdev.max_brightness)
+		level = led_dat->conf.cdev.max_brightness;
+
+	trans_level = brightness_maptolevel(&led_dat->conf, level);
+
+	/*
+	 * Bypass led_set_brightness_sync() / call_notifier() because this helper
+	 * is invoked from drm_panel disable/enable while mtk_atomic_commit()
+	 * already holds mtk_crtc->lock; notifying AAL would call
+	 * mtk_drm_idlemgr_kick(..., need_lock=1) and self-deadlock.
+	 */
+	mutex_lock(&led_dat->led_access);
+	led_dat->conf.cdev.brightness = level;
+	led_dat->last_brightness = level;
+	mtk_set_hw_brightness(led_dat, trans_level);
+	led_dat->last_hw_brightness = trans_level;
+	mutex_unlock(&led_dat->led_access);
+
 	return 0;
 }
 EXPORT_SYMBOL(mtk_leds_set_brightness_direct);

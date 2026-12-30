@@ -4,6 +4,9 @@
      SPDX-License-Identifier: Apache-2.0
 -->
 <resources>
+    <!-- UNIWA Q100 has no notification/battery indicator LED -->
+    <integer name="config_deviceLightCapabilities">0</integer>
+
     <!-- Physical keyboard backlight timeout setting (LineageParts ButtonSettings) -->
     <integer name="config_deviceSupportsButtonBrightnessControl">1</integer>
 
