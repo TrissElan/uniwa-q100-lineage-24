@@ -9,19 +9,19 @@ Built on top of upstream `device/xelex/mt6789-common` (unmodified) and `kernel/x
 ## Highlights
 
 - **Upstream-aligned architecture**: Inherits cleanly from unmodified `device/xelex/mt6789-common`, keeping all Q100 hardware delta isolated in `device/uniwa/Q100` and `kernel_overlay/`.
-- **Full OSS 5.10.198 kernel support**: Custom Q100 device tree (`q100.dts`) with stock Q100 `&mtk_gauge` battery fuel-gauge profile (`3450 mAh`, `R_FG_VALUE=5`, 4.435V OCV tables), clean offline charging (KPOC) screen off and power-button wake/boot, and kernel drivers/fixes for BOE `nv3051f` (`720x672`), `wl28661d` camera LDO, `aw9523b` QWERTY keypad, `hynitron` main touch + keypad touchpad, `scv89602` charger + `sc2150` Type-C PD, dual `aw883xx` SmartPA, `sgm3140` flashlight, `st21nfc`, `tkcore` TrustKernel TEE, rear `imx298` + front `gc08a8` camera sensors, and stock-ABI-aligned `mtk-vcodec` hardware video encoding.
+- **Full OSS 5.10.198 kernel support**: Custom Q100 device tree (`q100.dts`) with stock Q100 `&mtk_gauge` battery fuel-gauge profile (`3450 mAh`, `R_FG_VALUE=5`, 4.435V OCV tables), clean offline charging (KPOC) screen off and power-button wake/boot, full dual-role USB (`scv89602` OTG VBUS `usb-otg-vbus` regulator match & IRQ loop fix, `sc2150` Type-C PD, `extcon-mtk-usb` boot-time role sync), and kernel drivers/fixes for BOE `nv3051f` (`720x672`), `wl28661d` camera LDO, `aw9523b` QWERTY keypad, `hynitron` main touch + keypad touchpad, dual `aw883xx` SmartPA, `sgm3140` flashlight, `st21nfc`, `tkcore` TrustKernel TEE, rear `imx298` + front `gc08a8` camera sensors, and stock-ABI-aligned `mtk-vcodec` hardware video encoding.
 - **Native 720x672 + 9:16 Quick Settings mode (`Q100ScreenMode`)**: Treats `720x672` (`0` deg) as portrait without forced letterboxing while keeping 9:16 (`720x1280`) orientation handling intact, plus `display_settings.xml` (`ignoreOrientationRequest="true"`).
 - **7-step Display Size slider & Q100 Home Grid profiles**: Tuned `180`–`240 dpi` Display Size steps (`190 dpi` default) and Trebuchet home grids (`5x3`, `5x4` default, `5x5`, `6x3`, `6x4`, `6x5`, `6x6`).
 - **OS-level capacitive keypad touch modes (`hyn2_ts_pad`)**: IME-agnostic **Scroll (tap-blocked) / DPAD / Off** modes, configurable physical-key cooldown, typing behavior control, **Keypad touch** Quick Settings tile, and **System Navigation "Off"** mode with full bottom-inset reclaim for physical-key use.
-- **Rear & front cameras + hardware H.264 video recording**: `imx298` (rear) and `gc08a8` (front) live preview, capture, switching, 0-degree orientation alignment, and `mtk-vcodec` hardware video recording verified on device.
+- **Rear & front cameras + hardware H.264 video recording**: `imx298` (rear) and `gc08a8` (front) live preview, capture, switching, 0-degree orientation alignment, Q100 `2.33:1` Y-axis split Aperture camera UI (top 70% viewfinder, bottom 30% controls with monochrome vector mode icons), and `mtk-vcodec` hardware video recording verified on device.
 - **Telephony, NFC, Wi-Fi, Bluetooth**: Dual-SIM LTE, calls/SMS, IMS/VoLTE, and `ST21NFC` supported; unused notification/battery LED settings hidden (`config_deviceLightCapabilities=0`, `config_intrusiveNotificationLed=false`).
 
 ## Repository Structure
 
 - `device/uniwa/Q100/`: Device configuration, `vendor.prop`, `manifest.xml`, `proprietary-files.txt`, `extract-files.py`, `init.Q100.rc`, `init.recovery.Q100.rc`, physical keyboard `.kl`/`.kcm`/`.idc` + `Q100KeyboardLayout`, `configs/display/display_settings.xml`, `Q100ScreenMode` (9:16 & Keypad Touch tiles), RRO overlays (`CarrierConfigOverlay`, `FrameworksResOverlay`, `LineageSDKOverlay`, `SystemUIOverlay`), and vendor SEPolicy.
 - `kernel_overlay/`: Self-contained kernel overlay and `apply_kernel_overlay.sh` for `kernel/xelex/mt6789`.
-- `patches/`: 7 clean `git diff` patches (`01`–`07`) for `lineage-24.0` (`patches/README.md`).
-- `apply_patches.sh`: Applies all 7 patches idempotently to a `lineage-24.0` tree.
+- `patches/`: 8 clean `git diff` patches (`01`–`08`) for `lineage-24.0` (`patches/README.md`).
+- `apply_patches.sh`: Applies all 8 patches idempotently to a `lineage-24.0` tree.
 - `tools/copy-partitions/update-binary`: Recovery A->B firmware slot mirror script (`copy-partitions-Q100`).
 
 ## Important Notes

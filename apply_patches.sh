@@ -18,6 +18,7 @@ PATCH_ENTRIES=(
   "packages/apps/LineageParts|05_packages-apps-LineageParts_q100.patch"
   "lineage-sdk|06_lineage-sdk_q100.patch"
   "packages/apps/Launcher3|07_packages-apps-Launcher3_q100.patch"
+  "packages/apps/Aperture|08_packages-apps-Aperture_q100.patch"
 )
 
 for entry in "${PATCH_ENTRIES[@]}"; do

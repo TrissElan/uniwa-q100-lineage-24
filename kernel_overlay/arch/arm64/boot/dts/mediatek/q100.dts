@@ -1974,6 +1974,7 @@
 &extcon_usb {
 	vbus-supply = <&scv89602d_otg_vbus>;
 	charger = <&scv89602d_charger>;
+	mediatek,bypss-typec-sink = <0>;
 };
 
 &mmc0 {

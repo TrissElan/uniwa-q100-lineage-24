@@ -10,6 +10,9 @@ on post-fs
     chmod 0666 /dev/tkcoredrv
 
 on boot
+    # Ensure musb_hdrc marks kernel init complete after vendor properties load
+    write /sys/module/musb_hdrc/parameters/kernel_init_done 1
+
     # Physical keypad backlight LED (gpio-leds GPIO89 -> button-backlight)
     chown system system /sys/class/leds/button-backlight/brightness
     chmod 0664 /sys/class/leds/button-backlight/brightness

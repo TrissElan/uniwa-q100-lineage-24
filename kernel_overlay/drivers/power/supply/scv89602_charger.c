@@ -190,6 +190,7 @@ struct scv89602d_dev {
 	int psy_type;
 	int psy_usb_type;
 	int chg_type_raw;
+	u8 chg_stat;
 };
 
 static int scv89602d_read_reg(struct scv89602d_dev *sc, u8 reg, u8 *val)
@@ -453,27 +454,38 @@ static void scv89602d_bc12_timeout_work(struct work_struct *work)
 static irqreturn_t scv89602d_irq_handler(int irq, void *data)
 {
 	struct scv89602d_dev *sc = data;
-	u8 f0 = 0, f1 = 0, f2 = 0;
-	u8 vbus_gd = 0, otg_en = 0, dpdm_stat = 0;
-	bool prev_vbus;
+	u8 f_sys = 0, f0 = 0, f1 = 0, f2 = 0, f_dpdm = 0;
+	u8 vbus_gd = 0, otg_en = 0, dpdm_stat = 0, chg_stat = 0;
+	bool prev_vbus, prev_otg, changed;
+	int prev_psy_type, prev_usb_type;
+	u8 prev_chg_stat;
 
 	/* Clear latched flag registers */
+	scv89602d_read_reg(sc, SCV89602D_REG_0A, &f_sys);
 	scv89602d_read_reg(sc, SCV89602D_REG_CHG_FLAG0, &f0);
 	scv89602d_read_reg(sc, SCV89602D_REG_CHG_FLAG1, &f1);
 	scv89602d_read_reg(sc, SCV89602D_REG_CHG_FLAG2, &f2);
+	scv89602d_read_reg(sc, SCV89602D_REG_DPDM_FLAG, &f_dpdm);
 
 	scv89602d_field_read(sc, F_VBUS_GD_STAT, &vbus_gd);
 	scv89602d_field_read(sc, F_EN_OTG, &otg_en);
+	scv89602d_field_read(sc, F_CHG_STAT, &chg_stat);
 	scv89602d_read_reg(sc, SCV89602D_REG_DPDM_STAT, &dpdm_stat);
 
 	prev_vbus = sc->vbus_good;
+	prev_otg = sc->otg_en;
+	prev_psy_type = sc->psy_type;
+	prev_usb_type = sc->psy_usb_type;
+	prev_chg_stat = sc->chg_stat;
+
 	sc->vbus_good = !!vbus_gd && !otg_en;
 	sc->otg_en = !!otg_en;
+	sc->chg_stat = chg_stat;
 
 	if (sc->vbus_good && !prev_vbus) {
 		/* Charger inserted */
-		dev_info(sc->dev, "VBUS inserted (flags=%02x %02x %02x)\n",
-			 f0, f1, f2);
+		dev_info(sc->dev, "VBUS inserted (flags=%02x %02x %02x %02x %02x)\n",
+			 f_sys, f0, f1, f2, f_dpdm);
 		sc->force_detect_cnt = 0;
 		sc->bc12_done = false;
 		scv89602d_field_write(sc, F_VINDPM, 6); /* 4600 mV */
@@ -496,7 +508,7 @@ static irqreturn_t scv89602d_irq_handler(int irq, void *data)
 		scv89602d_set_usbsw_state(sc, USBSW_USB);
 	}
 
-	if (sc->vbus_good && (dpdm_stat & BIT(2))) {
+	if (sc->vbus_good && !sc->bc12_done && (dpdm_stat & BIT(2))) {
 		cancel_delayed_work(&sc->bc12_timeout_dwork);
 		mutex_lock(&sc->bc_detect_lock);
 		sc->bc12_running = false;
@@ -505,7 +517,13 @@ static irqreturn_t scv89602d_irq_handler(int irq, void *data)
 		scv89602d_get_charger_type(sc);
 	}
 
-	if (sc->psy)
+	changed = (sc->vbus_good != prev_vbus) ||
+		  (sc->otg_en != prev_otg) ||
+		  (sc->psy_type != prev_psy_type) ||
+		  (sc->psy_usb_type != prev_usb_type) ||
+		  (sc->chg_stat != prev_chg_stat);
+
+	if (sc->psy && changed)
 		power_supply_changed(sc->psy);
 
 	return IRQ_HANDLED;
@@ -918,17 +936,28 @@ static int scv89602d_vbus_is_enabled(struct regulator_dev *rdev)
 	return !!val;
 }
 
+static int scv89602d_vbus_set_current_limit(struct regulator_dev *rdev,
+					    int min_uA, int max_uA)
+{
+	struct scv89602d_dev *sc = rdev_get_drvdata(rdev);
+
+	return scv89602d_set_boost_ilmt(sc->chg_dev, (u32)max_uA);
+}
+
 static const struct regulator_ops scv89602d_vbus_ops = {
 	.enable = scv89602d_vbus_enable,
 	.disable = scv89602d_vbus_disable,
 	.is_enabled = scv89602d_vbus_is_enabled,
+	.set_current_limit = scv89602d_vbus_set_current_limit,
 };
 
 static const struct regulator_desc scv89602d_vbus_desc = {
 	.name = "usb-otg-vbus",
-	.of_match = "otg",
+	.of_match = "usb-otg-vbus",
 	.ops = &scv89602d_vbus_ops,
 	.type = REGULATOR_VOLTAGE,
+	.fixed_uV = 5000000,
+	.n_voltages = 1,
 	.owner = THIS_MODULE,
 };
 
