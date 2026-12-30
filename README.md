@@ -83,3 +83,7 @@ Built on top of upstream `device/xelex/mt6789-common` (unmodified) and `kernel/x
    m target-files-package otatools
    ```
    Then run `sign_target_files_apks` and `ota_from_target_files` with your signing keys.
+
+## Support
+
+If this project is helpful, you can support it via [PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=WFXTNDJ3LYB2U).
