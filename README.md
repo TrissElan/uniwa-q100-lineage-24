@@ -9,12 +9,12 @@ Built on top of upstream `device/xelex/mt6789-common` (unmodified) and `kernel/x
 ## Highlights
 
 - **Upstream-aligned architecture**: Inherits cleanly from unmodified `device/xelex/mt6789-common`, keeping all Q100 hardware delta isolated in `device/uniwa/Q100` and `kernel_overlay/`.
-- **Full OSS 5.10.198 kernel support**: Custom Q100 device tree (`q100.dts`) and kernel drivers/fixes for BOE `nv3051f` (`720x672`), `wl28661d` camera LDO, `aw9523b` QWERTY keypad, `hynitron` main touch + keypad touchpad, `scv89602` charger + `sc2150` Type-C PD, dual `aw883xx` SmartPA, `sgm3140` flashlight, `st21nfc`, `tkcore` TrustKernel TEE, rear `imx298` + front `gc08a8` camera sensors, and stock-ABI-aligned `mtk-vcodec` hardware video encoding.
+- **Full OSS 5.10.198 kernel support**: Custom Q100 device tree (`q100.dts`) with stock Q100 `&mtk_gauge` battery fuel-gauge profile (`3450 mAh`, `R_FG_VALUE=5`, 4.435V OCV tables), clean offline charging (KPOC) screen off and power-button wake/boot, and kernel drivers/fixes for BOE `nv3051f` (`720x672`), `wl28661d` camera LDO, `aw9523b` QWERTY keypad, `hynitron` main touch + keypad touchpad, `scv89602` charger + `sc2150` Type-C PD, dual `aw883xx` SmartPA, `sgm3140` flashlight, `st21nfc`, `tkcore` TrustKernel TEE, rear `imx298` + front `gc08a8` camera sensors, and stock-ABI-aligned `mtk-vcodec` hardware video encoding.
 - **Native 720x672 + 9:16 Quick Settings mode (`Q100ScreenMode`)**: Treats `720x672` (`0` deg) as portrait without forced letterboxing while keeping 9:16 (`720x1280`) orientation handling intact, plus `display_settings.xml` (`ignoreOrientationRequest="true"`).
 - **7-step Display Size slider & Q100 Home Grid profiles**: Tuned `180`–`240 dpi` Display Size steps (`190 dpi` default) and Trebuchet home grids (`5x3`, `5x4` default, `5x5`, `6x3`, `6x4`, `6x5`, `6x6`).
-- **OS-level capacitive keypad touch modes (`hyn2_ts_pad`)**: IME-agnostic **Scroll (tap-blocked) / DPAD / Off** modes, configurable physical-key cooldown, typing behavior control, **Keypad touch** Quick Settings tile, and **System Navigation "Off"** mode for physical-key use.
+- **OS-level capacitive keypad touch modes (`hyn2_ts_pad`)**: IME-agnostic **Scroll (tap-blocked) / DPAD / Off** modes, configurable physical-key cooldown, typing behavior control, **Keypad touch** Quick Settings tile, and **System Navigation "Off"** mode with full bottom-inset reclaim for physical-key use.
 - **Rear & front cameras + hardware H.264 video recording**: `imx298` (rear) and `gc08a8` (front) live preview, capture, switching, 0-degree orientation alignment, and `mtk-vcodec` hardware video recording verified on device.
-- **Telephony, NFC, Wi-Fi, Bluetooth**: Dual-SIM LTE, calls/SMS, IMS/VoLTE, and `ST21NFC` supported.
+- **Telephony, NFC, Wi-Fi, Bluetooth**: Dual-SIM LTE, calls/SMS, IMS/VoLTE, and `ST21NFC` supported; unused notification/battery LED settings hidden (`config_deviceLightCapabilities=0`, `config_intrusiveNotificationLed=false`).
 
 ## Repository Structure
 
@@ -24,12 +24,11 @@ Built on top of upstream `device/xelex/mt6789-common` (unmodified) and `kernel/x
 - `apply_patches.sh`: Applies all 7 patches idempotently to a `lineage-24.0` tree.
 - `tools/copy-partitions/update-binary`: Recovery A->B firmware slot mirror script (`copy-partitions-Q100`).
 
-## Important Notes & Known Issues
+## Important Notes
 
 - **Slot B Empty Factory Firmware (`copy-partitions` required before first A/B OTA sideload)**: Factory Q100 units ship with Slot B low-level firmware (`lk_b`, `tee_b`, `scp_b`, `sspm_b`, `dpm_b`, `mcupm_b`, `gz_b`, `spmfw_b`, `md1img_b`, etc.) zero-filled (`slot-successful:b: no`). Before sideloading an A/B OTA zip for the first time, run `copy-partitions-Q100-signed.zip` from Slot A Lineage Recovery, then reboot to recovery before sideloading LineageOS.
 - **Build Variant (`userdebug` + `release-keys`)**: Follows standard LineageOS release convention (`lineage_Q100-cp2a-userdebug` signed with `release-keys`, with early/insecure ADB overrides removed). Building as `user` causes Lineage Recovery to enforce SELinux (`permissive recovery;` is `userdebug_or_eng` only) and block unsigned third-party sideload zips such as GApps.
 - **TEE Identity**: Preserves the stock TrustKernel license properties (`ro.vendor.q1.brd=reeder`, `ro.vendor.q1.mdl=S19 Max Pro S Zoom`) so TrustKernel KeyMint works without modifying TEE firmware.
-- **Known Issue — Offline Charging (KPOC)**: Offline charging and power-button battery check function, but the screen backlight remains dimly lit on a black background and blinks periodically while powered off and plugged in.
 
 ## Flashing Prebuilt Releases
 
@@ -42,6 +41,7 @@ Built on top of upstream `device/xelex/mt6789-common` (unmodified) and `kernel/x
    ```bash
    sha256sum -c SHA256SUMS.txt
    ```
+   *(Optional full fastboot image package)* Download both `lineage-24.0-*-UNOFFICIAL-Q100-img-signed.7z.001` and `.7z.002` into the same directory and extract `.7z.001` with 7-Zip (`7z x lineage-24.0-*-UNOFFICIAL-Q100-img-signed.7z.001`) to obtain `lineage-24.0-*-UNOFFICIAL-Q100-img-signed.zip`.
 2. Flash initial boot/recovery partitions to active Slot A in bootloader (`fastboot`) mode and reboot to recovery:
    ```bash
    fastboot flash boot boot.img
