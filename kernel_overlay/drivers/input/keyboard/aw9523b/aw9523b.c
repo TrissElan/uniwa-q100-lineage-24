@@ -21,7 +21,7 @@
 #include <linux/hrtimer.h>
 #include "aw9523b.h"
 
-#define AW9523B_DRIVER_VERSION	"V1.12.0"
+#define AW9523B_DRIVER_VERSION	"V1.13.0"
 
 /* Exact 64-entry key_map from UNIWA Q100 stock aw9523b.ko (4 rows x 10 cols active) */
 static const struct aw9523b_key_state key_map[] = {
@@ -97,6 +97,36 @@ static const struct aw9523b_key_state key_map[] = {
 	{ "CUT",       KEY_CUT,        0 }, /* 63 */
 };
 
+static void aw9523b_irq_disable_nosync(struct aw9523b *aw)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&aw->irq_lock, flags);
+	if (aw->irq_enabled) {
+		disable_irq_nosync(aw->irq_num);
+		aw->irq_enabled = false;
+	}
+	spin_unlock_irqrestore(&aw->irq_lock, flags);
+}
+
+static void aw9523b_irq_disable_sync(struct aw9523b *aw)
+{
+	aw9523b_irq_disable_nosync(aw);
+	synchronize_irq(aw->irq_num);
+}
+
+static void aw9523b_irq_enable(struct aw9523b *aw)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&aw->irq_lock, flags);
+	if (!aw->irq_enabled && !aw->suspended) {
+		aw->irq_enabled = true;
+		enable_irq(aw->irq_num);
+	}
+	spin_unlock_irqrestore(&aw->irq_lock, flags);
+}
+
 static int aw9523b_i2c_write(struct i2c_client *client, u8 reg, u8 val)
 {
 	u8 buf[2] = { reg, val };
@@ -153,94 +183,192 @@ static int aw9523b_write_2regs(struct i2c_client *client, u8 reg, u16 val)
 	return aw9523b_i2c_write(client, reg + 1, (val >> 8) & 0xff);
 }
 
-static void aw9523b_clear_interrupt(struct aw9523b *aw)
+static int aw9523b_read_port_input(struct aw9523b *aw, u16 *val)
 {
-	u8 dummy;
-
-	aw9523b_i2c_read(aw->client, AW9523B_REG_P0_INPUT, &dummy);
-	aw9523b_i2c_read(aw->client, AW9523B_REG_P1_INPUT, &dummy);
+	return aw9523b_read_2regs(aw->client, AW9523B_REG_P0_INPUT, val);
 }
 
-static u16 aw9523b_get_port_input_state(struct aw9523b *aw)
+static void aw9523b_clear_interrupt(struct aw9523b *aw)
 {
-	u16 val = 0xffff;
+	u16 dummy = 0;
 
-	aw9523b_read_2regs(aw->client, AW9523B_REG_P0_INPUT, &val);
-	return val;
+	aw9523b_read_port_input(aw, &dummy);
 }
 
 /* On AW9523B: REG_P0_CONFIG bit=1 -> INPUT, bit=0 -> OUTPUT */
-static void aw9523b_set_port_dir(struct aw9523b *aw, u16 mask, bool is_output)
+static int aw9523b_set_port_dir(struct aw9523b *aw, u16 mask, bool is_output)
 {
 	u16 val = 0;
+	int ret;
 
-	aw9523b_read_2regs(aw->client, AW9523B_REG_P0_CONFIG, &val);
+	ret = aw9523b_read_2regs(aw->client, AW9523B_REG_P0_CONFIG, &val);
+	if (ret)
+		return ret;
 	if (is_output)
 		val &= ~mask;
 	else
 		val |= mask;
-	aw9523b_write_2regs(aw->client, AW9523B_REG_P0_CONFIG, val);
+	return aw9523b_write_2regs(aw->client, AW9523B_REG_P0_CONFIG, val);
 }
 
 /* On AW9523B: REG_P0_INT bit=1 -> DISABLED, bit=0 -> ENABLED */
-static void aw9523b_enable_int_by_mask(struct aw9523b *aw, u16 mask, bool enable)
+static int aw9523b_enable_int_by_mask(struct aw9523b *aw, u16 mask, bool enable)
 {
 	u16 val = 0xffff;
+	int ret;
 
-	aw9523b_read_2regs(aw->client, AW9523B_REG_P0_INT, &val);
+	ret = aw9523b_read_2regs(aw->client, AW9523B_REG_P0_INT, &val);
+	if (ret)
+		return ret;
 	if (enable)
 		val &= ~mask;
 	else
 		val |= mask;
-	aw9523b_write_2regs(aw->client, AW9523B_REG_P0_INT, val);
+	return aw9523b_write_2regs(aw->client, AW9523B_REG_P0_INT, val);
 }
 
-static void aw9523b_set_gpio_mode_by_mask(struct aw9523b *aw, u16 mask)
+static int aw9523b_set_gpio_mode_by_mask(struct aw9523b *aw, u16 mask)
 {
 	u16 val = 0;
+	int ret;
 
-	aw9523b_read_2regs(aw->client, AW9523B_REG_P0_LED_MODE, &val);
+	ret = aw9523b_read_2regs(aw->client, AW9523B_REG_P0_LED_MODE, &val);
+	if (ret)
+		return ret;
 	val |= mask; /* 1 = GPIO mode, 0 = LED mode */
-	aw9523b_write_2regs(aw->client, AW9523B_REG_P0_LED_MODE, val);
+	return aw9523b_write_2regs(aw->client, AW9523B_REG_P0_LED_MODE, val);
 }
 
-static void aw9523b_set_port_output_mode(struct aw9523b *aw, bool push_pull)
+static int aw9523b_set_port_output_mode(struct aw9523b *aw, bool push_pull)
 {
 	u8 gcr = 0;
+	int ret;
 
-	aw9523b_i2c_read(aw->client, AW9523B_REG_GCR, &gcr);
+	ret = aw9523b_i2c_read(aw->client, AW9523B_REG_GCR, &gcr);
+	if (ret)
+		return ret;
 	if (push_pull)
 		gcr |= BIT(4);
 	else
 		gcr &= ~BIT(4);
-	aw9523b_i2c_write(aw->client, AW9523B_REG_GCR, gcr);
+	return aw9523b_i2c_write(aw->client, AW9523B_REG_GCR, gcr);
 }
 
-static void aw9523b_set_gpio_low_output(struct aw9523b *aw)
+static int aw9523b_set_gpio_low_output(struct aw9523b *aw)
 {
-	aw9523b_write_2regs(aw->client, AW9523B_REG_P0_OUTPUT, 0x0000);
+	return aw9523b_write_2regs(aw->client, AW9523B_REG_P0_OUTPUT, 0x0000);
 }
 
-static void aw9523b_key_chip_init(struct aw9523b_key *kd)
+static int aw9523b_hw_reset(struct aw9523b *aw)
+{
+	if (!gpio_is_valid(aw->rst_gpio))
+		return 0;
+
+	gpio_set_value_cansleep(aw->rst_gpio, 0);
+	usleep_range(1000, 2000);
+	gpio_set_value_cansleep(aw->rst_gpio, 1);
+	usleep_range(2000, 3000);
+	return 0;
+}
+
+static void aw9523b_release_all_keys_locked(struct aw9523b_key *kd)
+{
+	int i, j, real_col, real_row;
+	bool synced = false;
+
+	for (i = 0, real_col = 0; i < AW9523B_KEY_PORT_MAX; i++) {
+		if (!(kd->output_port_mask & BIT(i)))
+			continue;
+		if (kd->old_output_state[real_col] != kd->def_output_state[real_col]) {
+			for (j = 0, real_row = 0; j < AW9523B_KEY_PORT_MAX; j++) {
+				if (!(kd->input_port_mask & BIT(j)))
+					continue;
+				if (!(kd->old_output_state[real_col] & BIT(j))) {
+					int map_idx = real_row * kd->output_port_nums + real_col;
+
+					if (map_idx < kd->keymap_len) {
+						input_report_key(kd->input,
+								 kd->keymap[map_idx].key_code,
+								 0);
+						synced = true;
+					}
+				}
+				real_row++;
+			}
+			kd->old_output_state[real_col] = kd->def_output_state[real_col];
+		}
+		real_col++;
+	}
+	if (synced)
+		input_sync(kd->input);
+}
+
+/* Configures AW9523B registers for matrix IRQ standby; caller must hold aw->lock */
+static int aw9523b_key_chip_setup_locked(struct aw9523b_key *kd, u16 *latched_input)
 {
 	struct aw9523b *aw = kd->priv;
 	u16 all_mask = kd->input_port_mask | kd->output_port_mask;
+	u16 in_val = kd->input_port_mask;
+	int ret;
 
-	disable_irq_nosync(aw->irq_num);
-	/* Disable all interrupts first */
-	aw9523b_write_2regs(aw->client, AW9523B_REG_P0_INT, 0xffff);
-	/* Switch all matrix pins to GPIO mode */
-	aw9523b_set_gpio_mode_by_mask(aw, all_mask);
-	/* Configure P0 as push-pull */
-	aw9523b_set_port_output_mode(aw, true);
-	/* Inputs = input, Outputs = output driven low for IRQ wake */
-	aw9523b_set_port_dir(aw, kd->input_port_mask, false);
-	aw9523b_set_port_dir(aw, kd->output_port_mask, true);
-	aw9523b_set_gpio_low_output(aw);
-	/* Enable interrupt on input (row) pins */
-	aw9523b_enable_int_by_mask(aw, kd->input_port_mask, true);
-	aw9523b_clear_interrupt(aw);
-	enable_irq(aw->irq_num);
+	ret = aw9523b_write_2regs(aw->client, AW9523B_REG_P0_INT, 0xffff);
+	if (ret)
+		return ret;
+	kd->int_masked = true;
+
+	ret = aw9523b_set_gpio_mode_by_mask(aw, all_mask);
+	if (ret)
+		return ret;
+	ret = aw9523b_set_port_output_mode(aw, true);
+	if (ret)
+		return ret;
+	ret = aw9523b_set_port_dir(aw, kd->input_port_mask, false);
+	if (ret)
+		return ret;
+	ret = aw9523b_set_port_dir(aw, kd->output_port_mask, true);
+	if (ret)
+		return ret;
+	ret = aw9523b_set_gpio_low_output(aw);
+	if (ret)
+		return ret;
+
+	ret = aw9523b_enable_int_by_mask(aw, kd->input_port_mask, true);
+	if (ret)
+		return ret;
+	kd->int_masked = false;
+
+	ret = aw9523b_read_port_input(aw, &in_val);
+	if (ret)
+		return ret;
+
+	if (latched_input)
+		*latched_input = in_val;
+	return 0;
+}
+
+static void aw9523b_recover_chip_locked(struct aw9523b_key *kd, u16 *latched_input)
+{
+	struct aw9523b *aw = kd->priv;
+	u8 chip_id = 0;
+	int ret;
+
+	ret = aw9523b_i2c_read(aw->client, AW9523B_REG_ID, &chip_id);
+	if (ret || chip_id != AW9523B_CHIP_ID)
+		aw9523b_hw_reset(aw);
+
+	ret = aw9523b_key_chip_setup_locked(kd, latched_input);
+	if (ret) {
+		aw9523b_hw_reset(aw);
+		aw9523b_key_chip_setup_locked(kd, latched_input);
+	}
+	kd->i2c_err_cnt = 0;
+}
+
+static void aw9523b_schedule_next_scan(struct aw9523b_key *kd)
+{
+	hrtimer_start(&kd->key_timer,
+		      ktime_set(0, (1000 / AW9523B_HRTIMER_FRAME) * 1000000),
+		      HRTIMER_MODE_REL);
 }
 
 static void aw9523b_key_work(struct work_struct *work)
@@ -249,24 +377,62 @@ static void aw9523b_key_work(struct work_struct *work)
 	struct aw9523b *aw = kd->priv;
 	unsigned int *new_state = kd->new_output_state;
 	unsigned int *old_state = kd->old_output_state;
-	u16 input_val, out_cfg;
-	int i, j, real_idx, real_col, real_row;
+	u16 input_val = 0, out_cfg;
+	int i, j, real_idx, real_col, real_row, ret;
 
-	if (!aw->matrix_key_enable)
+	mutex_lock(&aw->lock);
+	if (aw->suspended || !aw->matrix_key_enable) {
+		mutex_unlock(&aw->lock);
 		return;
+	}
+
+	/* Ensure kernel IRQ is disabled while matrix columns are actively scanned */
+	aw9523b_irq_disable_nosync(aw);
+
+	if (!kd->int_masked) {
+		aw9523b_enable_int_by_mask(aw, kd->input_port_mask, false);
+		aw9523b_clear_interrupt(aw);
+		kd->int_masked = true;
+	}
 
 	/* Drive one output column low at a time (all other columns Hi-Z/input) */
+	ret = 0;
 	for (i = 0, real_idx = 0; i < AW9523B_KEY_PORT_MAX; i++) {
 		if (kd->output_port_mask & BIT(i)) {
-			/* Set all output cols to input except col i -> output low */
 			out_cfg = kd->input_port_mask | (kd->output_port_mask & ~BIT(i));
-			aw9523b_write_2regs(aw->client, AW9523B_REG_P0_CONFIG, out_cfg);
-			aw9523b_set_gpio_low_output(aw);
-			input_val = aw9523b_get_port_input_state(aw);
+			ret = aw9523b_write_2regs(aw->client, AW9523B_REG_P0_CONFIG, out_cfg);
+			if (ret)
+				break;
+			ret = aw9523b_set_gpio_low_output(aw);
+			if (ret)
+				break;
+			ret = aw9523b_read_port_input(aw, &input_val);
+			if (ret)
+				break;
 			new_state[real_idx] = input_val & kd->input_port_mask;
 			real_idx++;
 		}
 	}
+
+	if (ret) {
+		kd->i2c_err_cnt++;
+		if (kd->i2c_err_cnt >= AW9523B_MAX_I2C_RETRIES) {
+			dev_warn(aw->dev, "i2c scan error %d, resetting chip\n", ret);
+			aw9523b_release_all_keys_locked(kd);
+			aw9523b_recover_chip_locked(kd, &input_val);
+			if ((input_val & kd->input_port_mask) == kd->input_port_mask) {
+				mutex_unlock(&aw->lock);
+				aw9523b_irq_enable(aw);
+				return;
+			}
+			aw9523b_enable_int_by_mask(aw, kd->input_port_mask, false);
+			kd->int_masked = true;
+		}
+		mutex_unlock(&aw->lock);
+		aw9523b_schedule_next_scan(kd);
+		return;
+	}
+	kd->i2c_err_cnt = 0;
 
 	if (memcmp(new_state, old_state, kd->output_port_nums * sizeof(unsigned int))) {
 		for (i = 0, real_col = 0; i < AW9523B_KEY_PORT_MAX; i++) {
@@ -279,6 +445,7 @@ static void aw9523b_key_work(struct work_struct *work)
 					if ((new_state[real_col] & BIT(j)) !=
 					    (old_state[real_col] & BIT(j))) {
 						int map_idx = real_row * kd->output_port_nums + real_col;
+
 						if (map_idx < kd->keymap_len) {
 							unsigned int code = kd->keymap[map_idx].key_code;
 							int val = (old_state[real_col] & BIT(j)) ? 1 : 0;
@@ -296,24 +463,30 @@ static void aw9523b_key_work(struct work_struct *work)
 
 	memcpy(old_state, new_state, kd->output_port_nums * sizeof(unsigned int));
 
-	/* If all keys released, return to low-power IRQ wait state */
+	/* If all keys released, return to low-power IRQ wait state without IRQ depth race */
 	if (!memcmp(new_state, kd->def_output_state,
 		    kd->output_port_nums * sizeof(unsigned int))) {
-		aw9523b_set_port_dir(aw, kd->output_port_mask, true);
-		aw9523b_set_gpio_low_output(aw);
-		aw9523b_clear_interrupt(aw);
-		aw9523b_enable_int_by_mask(aw, kd->input_port_mask, true);
-		enable_irq(aw->irq_num);
-		if ((aw9523b_get_port_input_state(aw) & kd->input_port_mask) ==
-		    kd->input_port_mask)
+		ret = aw9523b_set_port_dir(aw, kd->output_port_mask, true);
+		if (!ret)
+			ret = aw9523b_set_gpio_low_output(aw);
+		if (!ret)
+			ret = aw9523b_enable_int_by_mask(aw, kd->input_port_mask, true);
+		if (!ret) {
+			kd->int_masked = false;
+			ret = aw9523b_read_port_input(aw, &input_val);
+		}
+		if (!ret && (input_val & kd->input_port_mask) == kd->input_port_mask) {
+			mutex_unlock(&aw->lock);
+			aw9523b_irq_enable(aw);
 			return;
-		disable_irq_nosync(aw->irq_num);
+		}
+		/* Key pressed again during transition or transient I2C error: keep polling */
 		aw9523b_enable_int_by_mask(aw, kd->input_port_mask, false);
+		kd->int_masked = true;
 	}
 
-	hrtimer_start(&kd->key_timer,
-		      ktime_set(0, (1000 / AW9523B_HRTIMER_FRAME) * 1000000),
-		      HRTIMER_MODE_REL);
+	mutex_unlock(&aw->lock);
+	aw9523b_schedule_next_scan(kd);
 }
 
 static enum hrtimer_restart aw9523b_timer_func(struct hrtimer *timer)
@@ -324,36 +497,14 @@ static enum hrtimer_restart aw9523b_timer_func(struct hrtimer *timer)
 	return HRTIMER_NORESTART;
 }
 
-static void aw9523b_int_work(struct work_struct *work)
-{
-	struct aw9523b_key *kd = container_of(work, struct aw9523b_key, int_work);
-	struct aw9523b *aw = kd->priv;
-
-	aw9523b_enable_int_by_mask(aw, kd->input_port_mask, false);
-	aw9523b_clear_interrupt(aw);
-	schedule_work(&kd->key_work);
-}
-
 static irqreturn_t aw9523b_irq_func(int irq, void *dev_id)
 {
 	struct aw9523b_key *kd = dev_id;
 	struct aw9523b *aw = kd->priv;
 
-	disable_irq_nosync(aw->irq_num);
-	schedule_work(&kd->int_work);
+	aw9523b_irq_disable_nosync(aw);
+	schedule_work(&kd->key_work);
 	return IRQ_HANDLED;
-}
-
-static int aw9523b_hw_reset(struct aw9523b *aw)
-{
-	if (!gpio_is_valid(aw->rst_gpio))
-		return 0;
-
-	gpio_set_value_cansleep(aw->rst_gpio, 0);
-	usleep_range(1000, 2000);
-	gpio_set_value_cansleep(aw->rst_gpio, 1);
-	usleep_range(2000, 3000);
-	return 0;
 }
 
 static int aw9523b_key_feature_init(struct aw9523b *aw)
@@ -361,6 +512,7 @@ static int aw9523b_key_feature_init(struct aw9523b *aw)
 	struct device_node *np = aw->dev->of_node;
 	struct device_node *key_np;
 	struct aw9523b_key *kd;
+	u16 latched_input = 0;
 	int i, ret;
 
 	kd = devm_kzalloc(aw->dev, sizeof(*kd), GFP_KERNEL);
@@ -432,20 +584,31 @@ static int aw9523b_key_feature_init(struct aw9523b *aw)
 	}
 
 	INIT_WORK(&kd->key_work, aw9523b_key_work);
-	INIT_WORK(&kd->int_work, aw9523b_int_work);
 	hrtimer_init(&kd->key_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	kd->key_timer.function = aw9523b_timer_func;
 
+	mutex_lock(&aw->lock);
+	ret = aw9523b_key_chip_setup_locked(kd, &latched_input);
+	mutex_unlock(&aw->lock);
+	if (ret) {
+		dev_err(aw->dev, "initial chip setup failed: %d\n", ret);
+		return ret;
+	}
+
 	aw->irq_num = gpio_to_irq(aw->irq_gpio);
+	aw->irq_enabled = true;
 	ret = devm_request_irq(aw->dev, aw->irq_num, aw9523b_irq_func,
 			       IRQF_TRIGGER_LOW | IRQF_ONESHOT,
 			       "aw9523b_key_irq", kd);
 	if (ret) {
+		aw->irq_enabled = false;
 		dev_err(aw->dev, "request_irq(%d) failed: %d\n", aw->irq_num, ret);
 		return ret;
 	}
 
-	aw9523b_key_chip_init(kd);
+	if ((latched_input & kd->input_port_mask) != kd->input_port_mask)
+		schedule_work(&kd->key_work);
+
 	return 0;
 }
 
@@ -469,6 +632,10 @@ static int aw9523b_key_i2c_probe(struct i2c_client *client,
 
 	aw->client = client;
 	aw->dev = dev;
+	spin_lock_init(&aw->irq_lock);
+	mutex_init(&aw->lock);
+	aw->irq_enabled = false;
+	aw->suspended = false;
 	i2c_set_clientdata(client, aw);
 
 	aw->rst_gpio = of_get_named_gpio(np, "reset-gpio", 0);
@@ -516,10 +683,15 @@ static int aw9523b_key_i2c_probe(struct i2c_client *client,
 static int aw9523b_key_i2c_remove(struct i2c_client *client)
 {
 	struct aw9523b *aw = i2c_get_clientdata(client);
+	unsigned long flags;
 
 	if (aw && aw->key_data) {
+		spin_lock_irqsave(&aw->irq_lock, flags);
+		aw->suspended = true;
+		spin_unlock_irqrestore(&aw->irq_lock, flags);
+
+		aw9523b_irq_disable_sync(aw);
 		hrtimer_cancel(&aw->key_data->key_timer);
-		cancel_work_sync(&aw->key_data->int_work);
 		cancel_work_sync(&aw->key_data->key_work);
 	}
 	return 0;
@@ -529,20 +701,70 @@ static int aw9523b_key_i2c_remove(struct i2c_client *client)
 static int aw9523b_suspend(struct device *dev)
 {
 	struct aw9523b *aw = dev_get_drvdata(dev);
+	struct aw9523b_key *kd;
+	unsigned long flags;
 
-	if (aw && aw->key_data && !aw->key_data->wake_up_enable)
-		disable_irq(aw->irq_num);
+	if (!aw || !aw->key_data)
+		return 0;
+	kd = aw->key_data;
+
+	if (kd->wake_up_enable) {
+		enable_irq_wake(aw->irq_num);
+		return 0;
+	}
+
+	spin_lock_irqsave(&aw->irq_lock, flags);
+	aw->suspended = true;
+	spin_unlock_irqrestore(&aw->irq_lock, flags);
+
+	aw9523b_irq_disable_sync(aw);
+	hrtimer_cancel(&kd->key_timer);
+	cancel_work_sync(&kd->key_work);
+
+	mutex_lock(&aw->lock);
+	aw9523b_release_all_keys_locked(kd);
+	aw9523b_write_2regs(aw->client, AW9523B_REG_P0_INT, 0xffff);
+	kd->int_masked = true;
+	mutex_unlock(&aw->lock);
+
 	return 0;
 }
 
 static int aw9523b_resume(struct device *dev)
 {
 	struct aw9523b *aw = dev_get_drvdata(dev);
+	struct aw9523b_key *kd;
+	unsigned long flags;
+	u16 latched_input = 0;
+	bool key_held;
 
-	if (aw && aw->key_data && !aw->key_data->wake_up_enable) {
-		aw9523b_clear_interrupt(aw);
-		enable_irq(aw->irq_num);
+	if (!aw || !aw->key_data)
+		return 0;
+	kd = aw->key_data;
+
+	if (kd->wake_up_enable) {
+		disable_irq_wake(aw->irq_num);
+		return 0;
 	}
+
+	mutex_lock(&aw->lock);
+	aw9523b_recover_chip_locked(kd, &latched_input);
+	key_held = ((latched_input & kd->input_port_mask) != kd->input_port_mask);
+	if (key_held) {
+		aw9523b_enable_int_by_mask(aw, kd->input_port_mask, false);
+		kd->int_masked = true;
+	}
+	mutex_unlock(&aw->lock);
+
+	spin_lock_irqsave(&aw->irq_lock, flags);
+	aw->suspended = false;
+	spin_unlock_irqrestore(&aw->irq_lock, flags);
+
+	if (key_held)
+		schedule_work(&kd->key_work);
+	else
+		aw9523b_irq_enable(aw);
+
 	return 0;
 }
 

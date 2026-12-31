@@ -10,11 +10,14 @@
 #include <linux/i2c.h>
 #include <linux/input.h>
 #include <linux/hrtimer.h>
+#include <linux/mutex.h>
+#include <linux/spinlock.h>
 #include <linux/workqueue.h>
 
 #define AW9523B_CHIP_ID		0x23
 #define AW9523B_KEY_PORT_MAX	16
 #define AW9523B_HRTIMER_FRAME	20
+#define AW9523B_MAX_I2C_RETRIES	5
 
 /* AW9523B Register Map */
 #define AW9523B_REG_P0_INPUT	0x00
@@ -44,7 +47,6 @@ struct aw9523b_key {
 	struct aw9523b *priv;
 	struct hrtimer key_timer;
 	struct work_struct key_work;
-	struct work_struct int_work;
 	const struct aw9523b_key_state *keymap;
 	int keymap_len;
 
@@ -57,8 +59,8 @@ struct aw9523b_key {
 	unsigned int *new_output_state;
 	unsigned int *old_output_state;
 	unsigned int *def_output_state;
-	unsigned int new_input_state;
-	unsigned int old_input_state;
+	bool int_masked;
+	unsigned int i2c_err_cnt;
 };
 
 struct aw9523b {
@@ -67,6 +69,11 @@ struct aw9523b {
 	int rst_gpio;
 	int irq_gpio;
 	int irq_num;
+
+	spinlock_t irq_lock;
+	struct mutex lock;
+	bool irq_enabled;
+	bool suspended;
 
 	unsigned int single_key_enable;
 	unsigned int matrix_key_enable;
